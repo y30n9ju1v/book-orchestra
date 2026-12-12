@@ -133,6 +133,15 @@
     \end{minipage}}\par\vspace{0.6\baselineskip}%
 }
 
+\newenvironment{outputbox}[1][Active Output Check]{%
+    \par\vspace{0.6\baselineskip}%
+    \noindent\fcolorbox{sysTeal}{codeBg}{%
+    \begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}%
+    \textbf{\color{sysTeal}#1}\par\vspace{0.25\baselineskip}\small
+}{%
+    \end{minipage}}\par\vspace{0.6\baselineskip}%
+}
+
 \newenvironment{exercisesbox}[1][Review Checklist & Architecture Exercises]{%
     \par\vspace{0.75\baselineskip}%
     \noindent\fcolorbox{sysCharcoal}{codeBg}{%

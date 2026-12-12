@@ -47,16 +47,25 @@ For an existing software project, pass `"codebase_dir": "path/to/local/repositor
   - Parallel Reference Discovery (`type_name="research"`) automatically uses `"flash"` when `writer_model_name` is `"inherit"`.
 
 ## Available Publisher Templates (`templates/`)
-- `templates/oreilly_style_book`: O'Reilly-style hands-on architecture and production engineering guide (`objectivesbox`, `tipbox`, `warningbox`, `pitfallbox`, `notebox`, `architecturebox`, `exercisesbox`, `lstlisting`).
+Every template provides both `template.adoc` (default AsciiDoc book template) and `template.tex` (legacy LaTeX):
+- `templates/oreilly_style_book`: O'Reilly-style hands-on architecture and production engineering guide (`[TIP]`, `[NOTE]`, `[WARNING]`, `.Chapter Learning Objectives`, `.Active Output & Ultralearning Check`, `[source,...]`).
 - `templates/manning_in_action_book`: Manning "In Action" project-driven progressive build template.
 - `templates/systems_handbook`: Addison-Wesley / DDIA / Google SRE style deep systems engineering handbook.
 
+## Ultralearning & Active Output Contract
+Every BookOrchestra book pairs explanation with learn-by-doing practice inspired by *Ultralearning*:
+- **Metalearning**: Preface includes a chapter-by-chapter map distinguishing concepts to understand, references to look up, and core procedures to build by hand.
+- **Directness, Drill, Feedback, Retrieval & Experimentation**: Each chapter includes 1–2 `.Active Output & Ultralearning Check` sidebars (`**** ... ****` in AsciiDoc, `outputbox` in legacy LaTeX) combining a hands-on `TODO` mini-mission (with automated `assert`/visual feedback), a focused Bug-Hunt drill on the chapter's #1 bottleneck, a Predict/Closed-Book Retrieval prompt, and an open-ended variation experiment backed by concise self-check answers or an Appendix answer key.
+
 ## Generated Outputs in `output_dir`
-- `final_book.pdf` (when compiled by XeLaTeX/LuaLaTeX/Tectonic/pdfLaTeX) or `preview_book.pdf` (when no TeX engine is installed and `strict_latex=false`): Generated book PDF
-- `build_manifest.json`: Build metadata recording `render_mode` (`pdflatex`, `tectonic`, or `preview`) and `is_publication_grade`
-- `final_book.tex`: Full compilable LaTeX book manuscript (with `references.bib` and `figures/` in `output_dir`)
-- `final_book.md`: Clean Markdown book manuscript, always exported alongside TeX/PDF for prepared Markdown, lecture-slide/PDF, and codebase inputs
-- `latex_writeup/chapters/ch01_*.tex`, `ch02_*.tex`, ...: Modular per-chapter LaTeX files.
-- `book_continuity_ledger.json`: Tracked glossary terms, chapter titles, and cross-reference labels.
-- `outline.json`: Book Blueprint & Table of Contents.
-- `content_refinement_workdir/peer_reviews/`: 3-Persona Editorial Review Board JSON assessments (Principal Systems Engineer, Executive Developmental Editor, Production & Copy Editor).
+### Default Mode (`output_format: "asciidoc"`)
+AsciiDoc itself is human-readable plain text and a single source of truth, so no separate `final_book.md` export is needed:
+- `final_book.adoc`: Full canonical AsciiDoc book manuscript (with `figures/` in `output_dir`)
+- `final_book.html`: Standalone HTML5 book compiled via `asciidoctor` (with TOC, syntax highlighting, and MathJax STEM math)
+- `final_book.pdf`: Typeset PDF book compiled via `asciidoctor-pdf` (when installed)
+- `asciidoc_writeup/chapters/ch01_*.adoc`, `ch02_*.adoc`, ...: Modular per-chapter AsciiDoc files
+- `build_manifest.json`: Build metadata recording `output_format: "asciidoc"`, `render_mode`, `final_book_adoc`, `final_book_html`, `delivered_pdf`, and `markdown_exported: false`
+- `book_continuity_ledger.json`, `outline.json`, `content_refinement_workdir/peer_reviews/`: Continuity ledger, blueprint, and 3-Persona Editorial Review Board JSON assessments
+
+### Legacy Mode (`output_format: "latex"`)
+- `final_book.tex`, `final_book.pdf` (or `preview_book.pdf`), `final_book.md`, `latex_writeup/chapters/ch01_*.tex`

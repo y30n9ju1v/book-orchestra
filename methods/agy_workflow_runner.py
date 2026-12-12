@@ -55,11 +55,18 @@ from methods.prompts.outline_agent import outline_agent_system_prompt
 from methods.prompts.literature_review_agent import (
     literature_review_agent_writter_prompt,
 )
-from methods.prompts.section_writing_agent import section_writing_agent_prompt
+from methods.prompts.section_writing_agent import (
+    section_writing_agent_prompt,
+    section_writing_agent_adoc_prompt,
+)
 from methods.prompts.content_refinement_agent import (
     content_refinement_agent_system_prompt,
+    content_refinement_agent_adoc_system_prompt,
 )
-from methods.prompts.format_agent import format_agent_system_prompt
+from methods.prompts.format_agent import (
+    format_agent_system_prompt,
+    format_agent_adoc_system_prompt,
+)
 from methods.agents.outline_agent import OutlineAgent
 from autoraters.agent_review import (
     REVIEW_BOARD_PERSONAS,
@@ -104,6 +111,16 @@ from utils.reference_verifier import (
     has_verifiable_identifier_or_grounding,
     format_bibtex_entry,
     audit_and_clean_citations,
+)
+from utils.asciidoc_utils import (
+    audit_and_clean_adoc_citations,
+    compile_asciidoc_html,
+    compile_asciidoc_pdf,
+    export_modular_adoc_chapters,
+    get_last_adoc_compile_mode,
+    inspect_asciidoc_layout_issues,
+    parse_agent_asciidoc_response,
+    validate_asciidoc_syntax,
 )
 
 
@@ -201,6 +218,22 @@ REVISION_SCHEMA = {
         "latex": {"type": "string"},
     },
     "required": ["worklog", "latex"],
+}
+
+REVISION_ADOC_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "worklog": {
+            "type": "object",
+            "properties": {
+                "addressed_weaknesses": {"type": "array", "items": {"type": "string"}},
+                "integrated_answers": {"type": "array", "items": {"type": "string"}},
+                "actions_taken": {"type": "array", "items": {"type": "string"}},
+            },
+        },
+        "asciidoc": {"type": "string"},
+    },
+    "required": ["worklog", "asciidoc"],
 }
 
 
@@ -679,6 +712,390 @@ def _update_continuity_ledger(
     return continuity_ledger
 
 
+def _update_adoc_continuity_ledger(
+    continuity_ledger: dict, adoc_text: str, exported_chapters: list[str]
+) -> dict:
+    anchors = set(re.findall(r"\[\[([^\],]+)", adoc_text))
+    anchors.update(re.findall(r"(?m)^\[#([^\],]+)", adoc_text))
+    continuity_ledger["defined_labels"] = sorted(anchors)
+    continuity_ledger["authored_chapters"] = re.findall(r"(?m)^==\s+(.+)$", adoc_text)
+    continuity_ledger["code_listings"] = re.findall(r"(?m)^\[source,([^\]]+)\]", adoc_text)
+    continuity_ledger["cited_keys"] = sorted(
+        set(m.split(",")[0].strip() for m in re.findall(r"<<([^<>]+)>>", adoc_text))
+    )
+    continuity_ledger["exported_chapter_files"] = [
+        os.path.basename(p) for p in exported_chapters
+    ]
+    return continuity_ledger
+
+
+async def _run_asciidoc_authoring_and_qa(
+    *,
+    base_dir: str,
+    latex_template_dir: str,
+    latex_writeup_dir: str,
+    outline: dict,
+    citation_map: dict,
+    proposal_text: str,
+    notes_text: str,
+    guidelines_text: str,
+    figures_info: list,
+    user_figures_info: list,
+    target_audience: str,
+    author_voice: str,
+    visual_density: str,
+    research_cutoff: str,
+    strict_asciidoc: bool,
+    max_reflections: int,
+    model_tier: str,
+    reflection_model_tier: str,
+    source_input_type: str,
+    slide_source_manifest: dict,
+    slide_source_context: str,
+    codebase_source_manifest: dict,
+    codebase_source_context: str,
+    phase_fn,
+    log_fn,
+    agent_fn,
+    parallel_fn,
+    pipeline_fn,
+) -> dict:
+    """AsciiDoc-first Phase 3 & Phase 4 pipeline (final_book.adoc -> HTML5 & PDF, no Markdown)."""
+    from pathlib import Path
+
+    phase_fn("3. Multi-Chapter Authoring & Continuity Ledger (AsciiDoc)")
+    adoc_writeup_dir = os.path.join(base_dir, "asciidoc_writeup")
+    os.makedirs(adoc_writeup_dir, exist_ok=True)
+    src_figs = os.path.join(latex_writeup_dir, "figures")
+    adoc_figs = os.path.join(adoc_writeup_dir, "figures")
+    if os.path.isdir(src_figs):
+        shutil.copytree(src_figs, adoc_figs, dirs_exist_ok=True)
+
+    template_adoc_path = os.path.join(latex_template_dir, "template.adoc")
+    if not os.path.isfile(template_adoc_path):
+        template_adoc_path = os.path.join(
+            _WORK_ROOT, "templates", "oreilly_style_book", "template.adoc"
+        )
+    template_adoc_text = _read_text(template_adoc_path)
+
+    book_meta = outline.get("book_metadata", {})
+    if not isinstance(book_meta, dict):
+        book_meta = {}
+    continuity_ledger = {
+        "output_format": "asciidoc",
+        "book_title": book_meta.get("title", ""),
+        "target_audience": target_audience,
+        "author_voice": author_voice,
+        "running_case_study": book_meta.get("running_case_study", ""),
+        "terminology_glossary": book_meta.get("terminology_glossary", {}),
+        "existing_chapters_or_sections": re.findall(r"(?m)^==\s+(.+)$", template_adoc_text),
+        "defined_labels": sorted(set(re.findall(r"\[\[([^\],]+)", template_adoc_text))),
+    }
+
+    figures_context = (
+        "\n".join(
+            f"- Filename: {fig['name']} | Caption: {fig['caption']}"
+            f" | Chapter: {fig.get('chapter_title') or 'best editorial fit'}"
+            f" | Placement: {fig.get('placement_hint') or 'near first relevant explanation'}"
+            f" | Teaching purpose: {fig.get('pedagogical_purpose') or 'clarify the surrounding concept'}"
+            for fig in figures_info
+        )
+        or "No figures provided."
+    )
+    citation_context = (
+        "\n".join(
+            f"- Key: {k} | {v['title']} ({v['year']}): {v['abstract']}"
+            for k, v in citation_map.items()
+        )
+        or "No citation data provided."
+    )
+
+    author_prompt = (
+        f"{section_writing_agent_adoc_prompt}\n\n"
+        f"--- INPUT: book_continuity_ledger.json ---\n{json.dumps(continuity_ledger, indent=2, ensure_ascii=False)}\n\n"
+        f"--- INPUT: author_voice ---\n{author_voice}\n\n"
+        f"--- INPUT: outline.json ---\n{json.dumps(outline, indent=2, ensure_ascii=False)}\n\n"
+        f"--- INPUT: citation_map.json ---\n{citation_context}\n\n"
+        f"--- INPUT: book_proposal.md ---\n{proposal_text}\n\n"
+        f"--- INPUT: technical_notes.md ---\n{notes_text}\n\n"
+        + (f"--- INPUT: slide source provenance ---\n{slide_source_context}\n\n" if slide_source_context else "")
+        + (f"--- INPUT: codebase source provenance ---\n{codebase_source_context}\n\n" if codebase_source_context else "")
+        + f"--- INPUT: figures_list ---\n{figures_context}\n\n"
+        f"--- INPUT: guidelines.md ---\n{guidelines_text}\n\n"
+        f"--- INPUT: template.adoc ---\n{template_adoc_text}\n\n"
+        f"Return the FULL completed AsciiDoc manuscript wrapped in ```asciidoc ... ```."
+    )
+
+    draft_adoc_raw = await agent_fn(
+        prompt=author_prompt,
+        schema={"type": "string"},
+        role="Principal Technical Book Author (AsciiDoc)",
+        model=model_tier,
+    )
+    current_adoc = parse_agent_asciidoc_response(str(draft_adoc_raw))
+    current_adoc, _ = audit_and_clean_adoc_citations(
+        current_adoc, set(citation_map.keys()), citation_map
+    )
+    raw_draft_path = os.path.join(adoc_writeup_dir, "raw_draft_book.adoc")
+    with open(raw_draft_path, "w", encoding="utf-8") as fh:
+        fh.write(current_adoc)
+
+    exported_chapters = export_modular_adoc_chapters(current_adoc, adoc_writeup_dir)
+    _update_adoc_continuity_ledger(continuity_ledger, current_adoc, exported_chapters)
+    with open(os.path.join(base_dir, "book_continuity_ledger.json"), "w", encoding="utf-8") as fh:
+        json.dump(continuity_ledger, fh, indent=4, ensure_ascii=False)
+    log_fn(f"Exported {len(exported_chapters)} modular AsciiDoc chapters and updated book_continuity_ledger.json.")
+
+    phase_fn("4. 3-Persona Editorial Review Board & AsciiDoc QA")
+    refinement_workdir = str(
+        safe_prepare_managed_subdir(
+            Path(base_dir) / "content_refinement_workdir", role="refinement_workdir"
+        )
+    )
+    shutil.copytree(adoc_writeup_dir, refinement_workdir, dirs_exist_ok=True)
+    os.makedirs(os.path.join(refinement_workdir, "peer_reviews"), exist_ok=True)
+
+    initial_adoc_path = os.path.join(refinement_workdir, "initial_draft.adoc")
+    with open(initial_adoc_path, "w", encoding="utf-8") as fh:
+        fh.write(current_adoc)
+    valid_init, init_issues = validate_asciidoc_syntax(current_adoc)
+    if not valid_init:
+        raise RuntimeError(
+            f"Initial AsciiDoc manuscript failed syntax validation: {'; '.join(init_issues)}"
+        )
+
+    async def _run_adoc_review_board(adoc_text: str, label: str) -> tuple[dict, float]:
+        # AsciiDoc is natively human-readable plain text — review directly without Markdown conversion!
+        def _spawn_reviewer(persona_tuple):
+            persona_id, _ = persona_tuple
+            sys_prompt = get_agentreview_system_prompt(
+                is_knowledgeable=True,
+                is_responsible=True,
+                is_benign=True,
+                persona=persona_id,
+            )
+            r_prompt = (
+                f"{sys_prompt}\n\n{AGENTREVIEW_INSTRUCTIONS}\n\n"
+                f"Here is the technical book manuscript (AsciiDoc) you are asked to review:\n```\n{adoc_text}\n```"
+            )
+            return agent_fn(
+                prompt=r_prompt,
+                schema=REVIEW_SCHEMA,
+                role=f"Review Board ({label}): {persona_id}",
+                model=reflection_model_tier,
+            )
+
+        raw_reviews = await parallel_fn(REVIEW_BOARD_PERSONAS, _spawn_reviewer)
+        parsed_reviews = []
+        for r in raw_reviews:
+            if isinstance(r, str):
+                r = parse_agent_json_response(r) or {}
+            parsed_reviews.append(_populate_score_aliases(dict(r)))
+
+        meta_prompt = (
+            meta_reviewer_system_prompt.format(reviewer_count=len(parsed_reviews))
+            + "\n\n"
+            + AGENTREVIEW_INSTRUCTIONS
+            + "\n\n"
+            + "\n".join(
+                f"Review {idx+1} ({REVIEW_BOARD_PERSONAS[idx][0]}):\n```json\n{json.dumps(rv, ensure_ascii=False)}\n```"
+                for idx, rv in enumerate(parsed_reviews)
+            )
+        )
+        meta_raw = await agent_fn(
+            prompt=meta_prompt,
+            schema=REVIEW_SCHEMA,
+            role=f"Editor-in-Chief Meta-Review ({label})",
+            model=reflection_model_tier,
+        )
+        if isinstance(meta_raw, str):
+            meta_raw = parse_agent_json_response(meta_raw) or parsed_reviews[0]
+        meta_review = _populate_score_aliases(dict(meta_raw))
+        score = float(meta_review.get("Overall", 0))
+        review_out = os.path.join(refinement_workdir, "peer_reviews", f"review_{label}.json")
+        with open(review_out, "w", encoding="utf-8") as fh:
+            json.dump(meta_review, fh, indent=4, ensure_ascii=False)
+        log_fn(f"Editorial Review Board score for {label}: {score}/10")
+        return meta_review, score
+
+    current_review, current_score = await _run_adoc_review_board(current_adoc, "v0")
+    worklogs = {}
+
+    for round_idx in range(max_reflections):
+        v_label = f"v{round_idx + 1}"
+        rev_prompt = (
+            f"{content_refinement_agent_adoc_system_prompt}\n\n"
+            f"EDITORIAL REVISION ITERATION {round_idx + 1}.\n"
+            f"Current Editorial Review Board Score: {current_score}/10\n"
+            f"Review Feedback:\n{json.dumps(current_review, indent=2, ensure_ascii=False)}\n\n"
+            f"Author Voice Contract (binding):\n{author_voice}\n\n"
+            f"Book Proposal:\n{proposal_text}\n\n"
+            f"Publisher Guidelines:\n{guidelines_text}\n\n"
+            f"Technical Notes (Ground Truth):\n{notes_text}\n\n"
+            f"Citation Map:\n{json.dumps(citation_map, indent=2, ensure_ascii=False)}\n\n"
+            f"Current AsciiDoc Manuscript:\n{current_adoc}\n\n"
+            f"Return JSON with keys 'worklog' and 'asciidoc' (full revised AsciiDoc)."
+        )
+        rev_res = await agent_fn(
+            prompt=rev_prompt,
+            schema=REVISION_ADOC_SCHEMA,
+            role=f"Editorial Revision ({v_label})",
+            model=reflection_model_tier,
+        )
+        if isinstance(rev_res, str):
+            rev_res = parse_agent_json_response(rev_res) or {}
+        new_adoc = parse_agent_asciidoc_response(str(rev_res.get("asciidoc", "")))
+        if not new_adoc:
+            break
+        new_adoc, _ = audit_and_clean_adoc_citations(new_adoc, set(citation_map.keys()), citation_map)
+        valid_new, _ = validate_asciidoc_syntax(new_adoc)
+        if not valid_new:
+            log_fn(f"Revision {v_label} failed AsciiDoc syntax validation; reverting.")
+            continue
+
+        new_review, new_score = await _run_adoc_review_board(new_adoc, v_label)
+        if new_score >= current_score:
+            worklogs[v_label] = {
+                "round": round_idx + 1,
+                "agent_plan": rev_res.get("worklog", {}),
+                "score_before": current_score,
+                "score_after": new_score,
+                "outcome": "ACCEPTED_SCORE_INCREASE" if new_score > current_score else "ACCEPTED_NEUTRAL_IMPROVEMENT",
+            }
+            current_adoc = new_adoc
+            current_score = new_score
+            current_review = new_review
+        else:
+            worklogs[v_label] = {
+                "round": round_idx + 1,
+                "agent_plan": rev_res.get("worklog", {}),
+                "score_before": current_score,
+                "score_after": new_score,
+                "outcome": "REJECTED_SCORE_DECREASE",
+            }
+            break
+
+    with open(os.path.join(refinement_workdir, "content_refinement_worklog.json"), "w", encoding="utf-8") as fh:
+        json.dump(worklogs, fh, indent=4, ensure_ascii=False)
+
+    # AsciiDoc Typesetting & Layout QA
+    layout_diagnostics = inspect_asciidoc_layout_issues(current_adoc, cwd=refinement_workdir)
+    fmt_prompt = (
+        f"{format_agent_adoc_system_prompt}\n\n"
+        f"Automated AsciiDoc Layout & Syntax Diagnostics:\n{json.dumps(layout_diagnostics, indent=2, ensure_ascii=False)}\n\n"
+        f"Publisher Guidelines:\n{guidelines_text}\n\n"
+        f"Current AsciiDoc Manuscript:\n{current_adoc}\n\n"
+        f"Return the FULL polished AsciiDoc wrapped in ```asciidoc ... ```."
+    )
+    fmt_raw = await agent_fn(
+        prompt=fmt_prompt,
+        schema={"type": "string"},
+        role="Production AsciiDoc QA Editor",
+        model=reflection_model_tier,
+    )
+    polished_adoc = parse_agent_asciidoc_response(str(fmt_raw)) or current_adoc
+    polished_adoc, _ = audit_and_clean_adoc_citations(polished_adoc, set(citation_map.keys()), citation_map)
+    valid_pol, _ = validate_asciidoc_syntax(polished_adoc)
+    if valid_pol:
+        current_adoc = polished_adoc
+
+    # Emit final self-contained AsciiDoc artifacts (NO final_book.md needed!)
+    final_book_adoc = os.path.join(base_dir, "final_book.adoc")
+    final_book_html = os.path.join(base_dir, "final_book.html")
+    final_book_pdf = os.path.join(base_dir, "final_book.pdf")
+    manifest_path = os.path.join(base_dir, "build_manifest.json")
+
+    with open(final_book_adoc, "w", encoding="utf-8") as fh:
+        fh.write(current_adoc)
+    shutil.copy(final_book_adoc, os.path.join(adoc_writeup_dir, "main.adoc"))
+
+    dst_figs = os.path.join(base_dir, "figures")
+    if os.path.isdir(adoc_figs) and os.path.abspath(adoc_figs) != os.path.abspath(dst_figs):
+        shutil.copytree(adoc_figs, dst_figs, dirs_exist_ok=True)
+
+    html_ok, html_log = compile_asciidoc_html(base_dir, final_book_html, "final_book")
+    pdf_ok, pdf_log = compile_asciidoc_pdf(
+        base_dir, final_book_pdf, "final_book", strict_asciidoc=strict_asciidoc
+    )
+    render_mode = get_last_adoc_compile_mode()
+    if strict_asciidoc and not pdf_ok:
+        raise RuntimeError(f"AsciiDoc PDF compilation failed in strict mode: {pdf_log}")
+
+    final_valid, final_syn_issues = validate_asciidoc_syntax(current_adoc)
+    quality_gate = {
+        "passed": bool(final_valid and (pdf_ok or html_ok)),
+        "syntax_valid": final_valid,
+        "syntax_issues": final_syn_issues,
+        "html_compiled": html_ok,
+        "pdf_compiled": pdf_ok,
+        "html_log": html_log,
+        "pdf_log": pdf_log,
+        "failures": final_syn_issues + ([] if (pdf_ok or html_ok) else ["asciidoc_build_failed"]),
+    }
+    is_publication_grade = bool(quality_gate["passed"])
+
+    async def _finalize_adoc_stage(stage_name: str):
+        if stage_name == "chapter_and_ledger_sync":
+            chapters = export_modular_adoc_chapters(current_adoc, adoc_writeup_dir)
+            _update_adoc_continuity_ledger(continuity_ledger, current_adoc, chapters)
+            with open(os.path.join(base_dir, "book_continuity_ledger.json"), "w", encoding="utf-8") as fh:
+                json.dump(continuity_ledger, fh, indent=4, ensure_ascii=False)
+            return chapters
+        if stage_name == "build_manifest":
+            manifest = {
+                "output_format": "asciidoc",
+                "render_mode": render_mode,
+                "is_publication_grade": is_publication_grade,
+                "publication_quality_gate": quality_gate,
+                "final_book_adoc": os.path.basename(final_book_adoc),
+                "final_book_html": os.path.basename(final_book_html) if html_ok else None,
+                "delivered_pdf": os.path.basename(final_book_pdf) if pdf_ok else None,
+                "markdown_exported": False,
+                "source_input_type": source_input_type,
+                "research_cutoff": research_cutoff,
+                "author_voice": author_voice,
+                "visual_density": visual_density,
+                "ready_figure_count": len(figures_info),
+                "user_figure_count": len(user_figures_info),
+            }
+            with open(manifest_path, "w", encoding="utf-8") as fh:
+                json.dump(manifest, fh, indent=4, ensure_ascii=False)
+            return manifest
+        return None
+
+    pipeline_outputs = await pipeline_fn(
+        ["chapter_and_ledger_sync", "build_manifest"],
+        _finalize_adoc_stage,
+    )
+    final_chapters = (
+        pipeline_outputs[0]
+        if isinstance(pipeline_outputs, list) and len(pipeline_outputs) > 0
+        else export_modular_adoc_chapters(current_adoc, adoc_writeup_dir)
+    )
+
+    result_status = "success" if is_publication_grade else "adoc_only"
+    log_fn(
+        f"✅ BookOrchestra (AsciiDoc) complete ({result_status}, render_mode={render_mode})! "
+        f"Final Score: {current_score}/10 | AsciiDoc: {final_book_adoc} | "
+        f"HTML: {final_book_html if html_ok else 'n/a'} | PDF: {final_book_pdf if pdf_ok else 'n/a'} | "
+        f"Chapters: {len(final_chapters)}"
+    )
+    return {
+        "status": result_status,
+        "output_format": "asciidoc",
+        "render_mode": render_mode,
+        "is_publication_grade": is_publication_grade,
+        "final_score": current_score,
+        "final_book_adoc": final_book_adoc,
+        "final_book_html": final_book_html if html_ok else None,
+        "final_book_pdf": final_book_pdf if pdf_ok else None,
+        "delivered_pdf": final_book_pdf if pdf_ok else None,
+        "build_manifest": manifest_path,
+        "source_input_type": source_input_type,
+        "chapters": final_chapters,
+    }
+
+
 async def run_book_orchestra_workflow(
     workflow_args: dict,
     phase_fn,
@@ -691,13 +1108,20 @@ async def run_book_orchestra_workflow(
     Core async orchestration entrypoint callable both at top level inside `run_workflow`
     and in unit/integration tests with mocked workflow primitives.
     """
+    output_format = str(workflow_args.get("output_format") or "asciidoc").strip().lower()
+    if output_format not in ("asciidoc", "latex"):
+        raise ValueError(
+            f"Unsupported output_format: {output_format!r}. Expected 'asciidoc' or 'latex'."
+        )
     raw_materials_rel = workflow_args.get(
         "raw_materials_dir", "examples/distributed_llm_systems_book/raw_materials"
     )
     slides_rel = workflow_args.get("slides_file")
     codebase_rel = workflow_args.get("codebase_dir")
-    template_rel = workflow_args.get(
-        "latex_template_dir", "templates/oreilly_style_book"
+    template_rel = (
+        workflow_args.get("template_dir")
+        or workflow_args.get("latex_template_dir")
+        or "templates/oreilly_style_book"
     )
     output_rel = workflow_args.get("output_dir", "./book_output_agy")
     proposal_filename = workflow_args.get("proposal_filename", "book_proposal.md")
@@ -1402,6 +1826,41 @@ async def run_book_orchestra_workflow(
 
     with open(os.path.join(figures_dir, "info.json"), "w", encoding="utf-8") as f:
         json.dump(figures_info, f, indent=4, ensure_ascii=False)
+
+    # =========================================================================
+    # PHASE 3 & 4 (ASCIIDOC MODE - DEFAULT): Authoring, Review & HTML/PDF Build
+    # =========================================================================
+    if output_format == "asciidoc":
+        return await _run_asciidoc_authoring_and_qa(
+            base_dir=base_dir,
+            latex_template_dir=latex_template_dir,
+            latex_writeup_dir=latex_writeup_dir,
+            outline=outline,
+            citation_map=citation_map,
+            proposal_text=proposal_text,
+            notes_text=notes_text,
+            guidelines_text=guidelines_text,
+            figures_info=figures_info,
+            user_figures_info=user_figures_info,
+            target_audience=target_audience,
+            author_voice=author_voice,
+            visual_density=visual_density,
+            research_cutoff=research_cutoff,
+            strict_asciidoc=strict_latex,
+            max_reflections=max_reflections,
+            model_tier=model_tier,
+            reflection_model_tier=reflection_model_tier,
+            source_input_type=source_input_type,
+            slide_source_manifest=slide_source_manifest,
+            slide_source_context=slide_source_context,
+            codebase_source_manifest=codebase_source_manifest,
+            codebase_source_context=codebase_source_context,
+            phase_fn=phase_fn,
+            log_fn=log_fn,
+            agent_fn=agent_fn,
+            parallel_fn=parallel_fn,
+            pipeline_fn=pipeline_fn,
+        )
 
     # =========================================================================
     # PHASE 3: Multi-Chapter Authoring with Continuity Ledger

@@ -43,9 +43,17 @@ def build_arg_parser(default_description: str = None) -> argparse.ArgumentParser
         help="Directory to output the generated book. If omitted, an automatic timestamped folder is created.",
     )
     parser.add_argument(
+        "--output_format",
+        choices=("asciidoc", "latex"),
+        default="asciidoc",
+        help="Target manuscript format: 'asciidoc' (default, produces final_book.adoc + HTML/PDF, no Markdown needed) or 'latex' (legacy).",
+    )
+    parser.add_argument(
+        "--template_dir",
         "--latex_template_dir",
+        dest="latex_template_dir",
         default="templates/oreilly_style_book",
-        help="Directory containing the LaTeX book template (e.g., templates/oreilly_style_book, templates/manning_in_action_book, templates/systems_handbook).",
+        help="Directory containing the book template (template.adoc or template.tex; e.g., templates/oreilly_style_book).",
     )
     parser.add_argument(
         "--proposal_filename",
@@ -257,7 +265,9 @@ def main(argv=None):
         "Cwd": repo_root,
         "Description": "Run BookOrchestra multi-agent technical book publishing pipeline",
         "Args": {
+            "output_format": args.output_format,
             "raw_materials_dir": raw_materials_dir,
+            "template_dir": args.latex_template_dir,
             "latex_template_dir": args.latex_template_dir,
             "output_dir": base_dir,
             "proposal_filename": args.proposal_filename,

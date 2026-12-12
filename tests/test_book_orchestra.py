@@ -1585,6 +1585,7 @@ async def acquire(tokens: int) -> bool:
             res = asyncio.run(
                 run_book_orchestra_workflow(
                     workflow_args={
+                        "output_format": "latex",
                         "raw_materials_dir": os.path.join(
                             REPO_ROOT,
                             "examples",
@@ -2451,6 +2452,205 @@ class TestProductionHardeningReview(unittest.TestCase):
                 )
                 self.assertIsNone(bad_data, f"Untrusted path must be rejected: {untrusted}")
                 self.assertIsNone(bad_fmt)
+
+
+class TestAsciiDocBookOrchestraWorkflow(unittest.TestCase):
+    def test_asciidoc_templates_and_validators(self):
+        from utils.asciidoc_utils import (
+            audit_and_clean_adoc_citations,
+            validate_asciidoc_syntax,
+        )
+
+        for tpl_name in (
+            "oreilly_style_book",
+            "manning_in_action_book",
+            "systems_handbook",
+        ):
+            tpl_path = os.path.join(REPO_ROOT, "templates", tpl_name, "template.adoc")
+            self.assertTrue(os.path.isfile(tpl_path), f"Missing {tpl_path}")
+            with open(tpl_path, "r", encoding="utf-8") as fh:
+                ok, issues = validate_asciidoc_syntax(fh.read())
+            self.assertTrue(ok, f"{tpl_name}/template.adoc invalid: {issues}")
+
+        # Catch unclosed block and leaked LaTeX
+        bad_ok, bad_issues = validate_asciidoc_syntax(
+            "= Title\n\n== Ch1\n\n[source,python]\n----\nprint(1)\n\\documentclass{book}\n"
+        )
+        self.assertFalse(bad_ok)
+        self.assertGreaterEqual(len(bad_issues), 2)
+
+        # Citation auditing preserves internal anchors, drops unverified, builds [bibliography]
+        sample = (
+            "= Book\n\n== Ch1\n[[sec-intro]]\n\n"
+            "See <<sec-intro>>, <<Kwon2023>>, and <<Fake2099>>.\n"
+        )
+        cleaned, removed = audit_and_clean_adoc_citations(
+            sample,
+            {"Kwon2023"},
+            {"Kwon2023": {"authors": ["Woosuk Kwon"], "year": 2023, "title": "vLLM", "venue": "SOSP"}},
+        )
+        self.assertEqual(removed, ["Fake2099"])
+        self.assertIn("<<sec-intro>>", cleaned)
+        self.assertIn("<<Kwon2023>>", cleaned)
+        self.assertNotIn("<<Fake2099>>", cleaned)
+        self.assertIn("[bibliography]", cleaned)
+        self.assertIn("[[[Kwon2023]]]", cleaned)
+
+    def test_antigravity_run_workflow_asciidoc_default_end_to_end(self):
+        import asyncio
+        from methods.agy_workflow_runner import run_book_orchestra_workflow
+        from utils.asciidoc_utils import detect_asciidoc_tools, validate_asciidoc_syntax
+
+        sample_adoc = (
+            "= Distributed LLM Inference in Practice\n"
+            "BookOrchestra Editorial Team\n"
+            ":doctype: book\n"
+            ":toc: left\n"
+            ":sectnums:\n"
+            ":stem: latexmath\n"
+            ":imagesdir: figures\n\n"
+            "[preface]\n"
+            "== Preface\n\n"
+            "A practical AsciiDoc-first systems engineering book.\n\n"
+            "== Chapter 1: KV-Cache Memory Architecture\n"
+            "[[ch-kv-cache]]\n\n"
+            ".Chapter Learning Objectives\n"
+            "****\n"
+            "* Understand paged KV-cache memory fragmentation.\n"
+            "****\n\n"
+            "See <<Kwon2023EfficientMemory>> for PagedAttention design.\n\n"
+            "[source,python]\n"
+            "----\n"
+            "def kv_bytes(tokens: int, layers: int) -> int:\n"
+            "    return tokens * layers * 4096\n"
+            "----\n\n"
+            ".Active Output & Ultralearning Check\n"
+            "****\n"
+            "1. *Predict Before Running*: Estimate memory for 4096 tokens.\n"
+            "****\n\n"
+            "== Chapter 2: Continuous Batching & Backpressure\n"
+            "[[ch-batching]]\n\n"
+            "Refer back to <<ch-kv-cache>> for memory bounds.\n"
+        )
+
+        phases_visited = []
+
+        def fake_phase(name):
+            phases_visited.append(name)
+
+        def fake_log(*_args):
+            pass
+
+        async def fake_agent(prompt, schema=None, role="", model="inherit", **_kwargs):
+            if "Book Blueprint" in role or (isinstance(schema, dict) and "section_plan" in schema.get("properties", {})):
+                return {
+                    "book_metadata": {"title": "Distributed LLM Inference in Practice"},
+                    "plotting_plan": [],
+                    "intro_related_work_plan": {"section_title": "Preface"},
+                    "section_plan": [
+                        {
+                            "section_title": "Chapter 1: KV-Cache Memory Architecture",
+                            "subsections": [{"subsection_title": "PagedAttention", "citation_hints": ["Kwon (Efficient Memory Management)"]}],
+                        }
+                    ],
+                }
+            if isinstance(schema, dict) and "candidates" in schema.get("properties", {}):
+                return {
+                    "section_name": "Chapter 1",
+                    "candidates": [
+                        {
+                            "title": "Efficient Memory Management for Large Language Model Serving with PagedAttention",
+                            "year": 2023,
+                            "authors": ["Woosuk Kwon", "Zhuohan Li"],
+                            "venue": "SOSP",
+                            "arxiv_id": "2309.06180",
+                            "reason": "Core PagedAttention reference",
+                            "summary": "Introduces PagedAttention for KV-cache management.",
+                        }
+                    ],
+                }
+            if isinstance(schema, dict) and "Overall" in schema.get("properties", {}):
+                score = 8 if "(v0)" in role else 9
+                return {
+                    "Summary": "Solid AsciiDoc technical book.",
+                    "Strengths": ["Clear mental models"],
+                    "Weaknesses": ["Add one concrete sizing example"],
+                    "Technical_Depth": score,
+                    "Practical_Utility": score,
+                    "Code_and_Architecture_Quality": score,
+                    "Pedagogical_Clarity": score,
+                    "Structural_Coherence": score,
+                    "Editorial_Polish": score,
+                    "Voice_Fidelity": score,
+                    "Readability": score,
+                    "Warmth": score,
+                    "Questions": [],
+                    "Limitations": [],
+                    "Overall": score,
+                    "Confidence": 4,
+                    "Decision": "Accept",
+                }
+            if isinstance(schema, dict) and "asciidoc" in schema.get("properties", {}):
+                return {
+                    "worklog": {"addressed_weaknesses": ["Added sizing note"], "integrated_answers": [], "actions_taken": ["Expanded Ch1"]},
+                    "asciidoc": sample_adoc + "\n[NOTE]\n====\nAdded sizing note.\n====\n",
+                }
+            return f"```asciidoc\n{sample_adoc}\n```"
+
+        async def fake_parallel(items, fn):
+            return [await fn(it) for it in items]
+
+        async def fake_pipeline(items, fn):
+            return [await fn(it) for it in items]
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_dir = os.path.join(tmpdir, "book_out_adoc")
+            # Intentionally omit `output_format` to prove AsciiDoc is the default!
+            res = asyncio.run(
+                run_book_orchestra_workflow(
+                    workflow_args={
+                        "raw_materials_dir": os.path.join(
+                            REPO_ROOT,
+                            "examples",
+                            "distributed_llm_systems_book",
+                            "raw_materials",
+                        ),
+                        "template_dir": os.path.join(
+                            REPO_ROOT, "templates", "oreilly_style_book"
+                        ),
+                        "output_dir": out_dir,
+                        "use_plotting": False,
+                        "max_reflections": 1,
+                    },
+                    phase_fn=fake_phase,
+                    log_fn=fake_log,
+                    agent_fn=fake_agent,
+                    parallel_fn=fake_parallel,
+                    pipeline_fn=fake_pipeline,
+                )
+            )
+            self.assertEqual(res["output_format"], "asciidoc")
+            self.assertEqual(len(phases_visited), 4)
+            self.assertTrue(os.path.isfile(res["final_book_adoc"]))
+            # No Markdown export when writing AsciiDoc!
+            self.assertFalse(os.path.exists(os.path.join(out_dir, "final_book.md")))
+            with open(res["build_manifest"], "r", encoding="utf-8") as mf:
+                manifest = json.load(mf)
+            self.assertEqual(manifest["output_format"], "asciidoc")
+            self.assertFalse(manifest["markdown_exported"])
+            self.assertEqual(manifest["final_book_adoc"], "final_book.adoc")
+
+            with open(res["final_book_adoc"], "r", encoding="utf-8") as af:
+                ok, issues = validate_asciidoc_syntax(af.read())
+            self.assertTrue(ok, issues)
+
+            tools = detect_asciidoc_tools()
+            if tools["asciidoctor"]:
+                self.assertTrue(os.path.isfile(res["final_book_html"]))
+            if tools["asciidoctor-pdf"]:
+                self.assertTrue(os.path.isfile(res["final_book_pdf"]))
+            self.assertGreaterEqual(len(res["chapters"]), 2)
+            self.assertTrue(all(p.endswith(".adoc") for p in res["chapters"]))
 
 
 if __name__ == "__main__":

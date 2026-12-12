@@ -201,17 +201,52 @@ def load_book(pdf_path, num_pages=None, min_size=100):
     raise Exception(f"Text too short or unreadable from PDF: {pdf_path}")
 
 
-def latex_to_markdown(latex_text: str) -> str:
+def _parse_bib_entries(bib_path: str | None) -> dict[str, tuple[str, str, str]]:
+    """Parse BibTeX file into key -> (short_cite, author_display, full_ref)."""
+    if not bib_path or not os.path.exists(bib_path):
+        return {}
+    with open(bib_path, "r", encoding="utf-8", errors="ignore") as fh:
+        raw = fh.read()
+    entries: dict[str, tuple[str, str, str]] = {}
+    for m in re.finditer(r"@\w+\s*\{\s*([^,\s]+)\s*,(.*?)\n\}", raw, re.DOTALL):
+        key, body = m.group(1).strip(), m.group(2)
+        def _field(name: str) -> str:
+            fm = re.search(rf"\b{name}\s*=\s*(?:\{{((?:[^{{}}]|\{{[^{{}}]*\}})*)\}}|\"([^\"]*)\"|(\d+))", body, re.I | re.S)
+            if not fm:
+                return ""
+            val = fm.group(1) or fm.group(2) or fm.group(3) or ""
+            return re.sub(r"\s+", " ", val.replace("{", "").replace("}", "")).strip()
+        author = _field("author")
+        year = _field("year")
+        title = _field("title")
+        venue = _field("booktitle") or _field("journal") or _field("publisher") or _field("howpublished")
+        if author:
+            authors = [a.strip() for a in re.split(r"\s+and\s+", author) if a.strip()]
+            first = authors[0].split(",")[0].strip() if "," in authors[0] else authors[0].split()[-1]
+            short_author = f"{first} et al." if len(authors) > 2 else (
+                f"{first} & {(authors[1].split(',')[0].strip() if ',' in authors[1] else authors[1].split()[-1])}"
+                if len(authors) == 2 else first
+            )
+        else:
+            short_author = key
+        short_cite = f"{short_author}, {year}" if year else short_author
+        parts = [p for p in [author, f"({year})" if year else "", f"*{title}*" if title else "", venue] if p]
+        entries[key] = (short_cite, short_author, ". ".join(parts) + ".")
+    return entries
+
+
+def latex_to_markdown(latex_text: str, *, bib_path: str | None = None) -> str:
     """Converts a LaTeX technical book/paper source into clean Markdown."""
     if not latex_text:
         return ""
 
     text = latex_text
+    bib_entries = _parse_bib_entries(bib_path)
     # Extract document body if present
     begin_doc = re.search(r"\\begin\{document\}", text)
     end_doc = re.search(r"\\end\{document\}", text)
-    title_match = re.search(r"\\title\{(.*?)\}", text, re.DOTALL)
-    author_match = re.search(r"\\author\{(.*?)\}", text, re.DOTALL)
+    title_raw = _extract_braced_command(text, "title")
+    author_raw = _extract_braced_command(text, "author")
 
     if begin_doc and end_doc and end_doc.start() > begin_doc.end():
         body = text[begin_doc.end() : end_doc.start()]
@@ -223,7 +258,7 @@ def latex_to_markdown(latex_text: str) -> str:
     code_blocks = []
 
     def _clean_inline_tex(s: str) -> str:
-        s = re.sub(r"\\allowbreak\b", "", s)
+        s = re.sub(r"\\allowbreak\s*", "", s)
         s = s.replace("{[}", "[").replace("{]}", "]")
         for _ in range(3):
             s = re.sub(r"\\texttt\{([^{}]*)\}", r"`\1`", s)
@@ -290,6 +325,73 @@ def latex_to_markdown(latex_text: str) -> str:
             pos = cur + end_m.end()
         return "".join(out)
 
+    # Pre-scan structural labels BEFORE lstlisting extraction so lst:* labels
+    # and chapter-based numbering match LaTeX PDF output accurately.
+    # Ignore starred \chapter* / \section* (e.g. Preface) when incrementing counters.
+    label_num_map: dict[str, tuple[str, str]] = {}
+    _in_appendix = False
+    _chap_idx = 0
+    _sec_idx = 0
+    _tbl_idx = 0
+    _fig_idx = 0
+    _lst_idx = 0
+    _scan_src = re.sub(r"(?m)^%[^\n]*", "", body)
+    _scan_pat = re.compile(
+        r"\\appendix\b"
+        r"|\\chapter(\*?)(?:\[[^\]]*\])?\{"
+        r"|\\section(\*?)(?:\[[^\]]*\])?\{"
+        r"|\\begin\{table\*?\}"
+        r"|\\begin\{figure\*?\}"
+        r"|\\begin\{lstlisting\}"
+        r"|\\label\{([^}]+)\}"
+        r"|label\s*=\s*\{([^}]+)\}"
+    )
+    _last_kind = "sec"
+    _chap_prefix = "0"
+    for sm in _scan_pat.finditer(_scan_src):
+        tok = sm.group(0)
+        if tok.startswith(r"\appendix"):
+            _in_appendix = True
+            _chap_idx = 0
+        elif tok.startswith(r"\chapter"):
+            if sm.group(1) == "*":
+                continue  # Unnumbered chapter (e.g. Preface) does not increment chapter counter
+            _chap_idx += 1
+            _sec_idx = 0
+            _tbl_idx = 0
+            _fig_idx = 0
+            _lst_idx = 0
+            _chap_prefix = chr(ord("A") + _chap_idx - 1) if _in_appendix else str(_chap_idx)
+            _last_kind = "chap"
+        elif tok.startswith(r"\section"):
+            if sm.group(2) == "*":
+                continue  # Unnumbered section does not increment section counter
+            _sec_idx += 1
+            _last_kind = "sec"
+        elif tok.startswith(r"\begin{table"):
+            _tbl_idx += 1
+            _last_kind = "tab"
+        elif tok.startswith(r"\begin{figure"):
+            _fig_idx += 1
+            _last_kind = "fig"
+        elif tok.startswith(r"\begin{lstlisting"):
+            _lst_idx += 1
+            _last_kind = "lst"
+        else:
+            lbl = (sm.group(3) or sm.group(4) or "").strip()
+            if not lbl:
+                continue
+            if lbl.startswith("tab:") or _last_kind == "tab":
+                label_num_map[lbl] = ("tab", f"{_chap_prefix}.{max(1, _tbl_idx)}")
+            elif lbl.startswith("fig:") or _last_kind == "fig":
+                label_num_map[lbl] = ("fig", f"{_chap_prefix}.{max(1, _fig_idx)}")
+            elif lbl.startswith("lst:") or _last_kind == "lst":
+                label_num_map[lbl] = ("lst", f"{_chap_prefix}.{max(1, _lst_idx)}")
+            elif lbl.startswith(("ch:", "chap:", "app:")) or _last_kind == "chap":
+                label_num_map[lbl] = ("chap", _chap_prefix)
+            else:
+                label_num_map[lbl] = ("sec", f"{_chap_prefix}.{max(1, _sec_idx)}")
+
     body = _replace_all_lstlistings(body)
 
     def _replace_verbatim(match):
@@ -307,6 +409,33 @@ def latex_to_markdown(latex_text: str) -> str:
 
     # Remove LaTeX comments (excluding escaped \%) AFTER code blocks are protected
     body = re.sub(r"(?<!\\)%[^\n]*", "", body)
+
+    # Preserve align/align* display math environments and wrap them in Markdown $$...$$ blocks
+    # before callout/inline TeX cleanup can alter math tokens (e.g. \_, \%, \&, \,).
+    math_blocks: list[str] = []
+
+    def _replace_align_math(match: re.Match[str]) -> str:
+        env_text = match.group(0)
+        before = match.string[: match.start()].rstrip()
+        after = match.string[match.end() :].lstrip()
+        is_already_wrapped = (
+            before.endswith("$$")
+            and after.startswith("$$")
+            and len(re.findall(r"(?<!\\)\$\$", match.string[: match.start()])) % 2 == 1
+        )
+        placeholder = f"__MATH_BLOCK_{len(math_blocks)}__"
+        if is_already_wrapped:
+            math_blocks.append(env_text)
+            return placeholder
+        math_blocks.append(f"\n$$\n{env_text}\n$$\n")
+        return f"\n{placeholder}\n"
+
+    body = re.sub(
+        r"\\begin\{(align\*?|equation\*?)\}(.*?)\\end\{\1\}",
+        _replace_align_math,
+        body,
+        flags=re.DOTALL,
+    )
     body = body.replace(r"\maketitle", "")
     body = body.replace(r"\tableofcontents", "")
     body = body.replace(r"\frontmatter", "").replace(r"\mainmatter", "").replace(r"\backmatter", "")
@@ -315,33 +444,88 @@ def latex_to_markdown(latex_text: str) -> str:
     # Callout boxes
     box_labels = {
         "objectivesbox": "Chapter Learning Objectives",
+        "learningobjectives": "이 장의 학습 목표",
         "tipbox": "Engineering Tip",
+        "productiontip": "실무 및 구현 팁",
         "warningbox": "Production Warning",
+        "gotchawarning": "주의할 함정과 디버깅",
         "notebox": "Technical Note",
         "architecturebox": "Architecture Trade-off",
+        "architecturenote": "아키텍처 노트",
         "pitfallbox": "Production Pitfall",
+        "historybox": "역사의 장면",
+        "outputbox": "Active Output Check",
         "exercisesbox": "Summary & Exercises",
     }
     for env_name, default_title in box_labels.items():
-        pattern = rf"\\begin\{{{env_name}\}}(?:\[(.*?)\])?(.*?)\\end\{{{env_name}\}}"
+        def _replace_all_boxes(src_text: str, env: str = env_name, title: str = default_title) -> str:
+            out_parts = []
+            pos = 0
+            start_pat = re.compile(rf"\\begin\{{{env}\}}")
+            end_pat = re.compile(rf"\\end\{{{env}\}}")
+            while True:
+                m = start_pat.search(src_text, pos)
+                if not m:
+                    out_parts.append(src_text[pos:])
+                    break
+                out_parts.append(src_text[pos : m.start()])
+                cur = m.end()
+                custom = title
+                if cur < len(src_text) and src_text[cur] == "[":
+                    cur += 1
+                    t_start = cur
+                    b_depth = 0
+                    while cur < len(src_text):
+                        if src_text[cur] == "{":
+                            b_depth += 1
+                        elif src_text[cur] == "}":
+                            b_depth -= 1
+                        elif src_text[cur] == "]" and b_depth == 0:
+                            break
+                        cur += 1
+                    custom = _clean_inline_tex(src_text[t_start:cur]) or title
+                    cur += 1
+                em = end_pat.search(src_text, cur)
+                if not em:
+                    out_parts.append(src_text[m.start() :])
+                    break
+                inner = src_text[cur : em.start()].strip()
+                lines = [f"> **{custom}**"]
+                for ln in inner.splitlines():
+                    lines.append(f"> {ln}")
+                out_parts.append("\n" + "\n".join(lines) + "\n")
+                pos = em.end()
+            return "".join(out_parts)
 
-        def _replace_box(m, title=default_title):
-            custom = m.group(1).strip() if m.group(1) else title
-            inner = m.group(2).strip()
-            lines = [f"> **{custom}**"]
-            for ln in inner.splitlines():
-                lines.append(f"> {ln}")
-            return "\n" + "\n".join(lines) + "\n"
-
-        body = re.sub(pattern, _replace_box, body, flags=re.DOTALL)
+        body = _replace_all_boxes(body)
 
     # Structural headings (support optional short title [...] and nested inline commands)
-    body = re.sub(r"\\part\*?(?:\[[^\]]*\])?\{(.*?)\}", r"\n# Part: \1\n", body)
-    body = re.sub(r"\\chapter\*?(?:\[[^\]]*\])?\{(.*?)\}", r"\n# \1\n", body)
-    body = re.sub(r"\\section\*?(?:\[[^\]]*\])?\{(.*?)\}", r"\n## \1\n", body)
-    body = re.sub(r"\\subsection\*?(?:\[[^\]]*\])?\{(.*?)\}", r"\n### \1\n", body)
-    body = re.sub(r"\\subsubsection\*?(?:\[[^\]]*\])?\{(.*?)\}", r"\n#### \1\n", body)
-    body = re.sub(r"\\paragraph\*?\{(.*?)\}", r"\n**\1** ", body)
+    def _replace_heading_cmd(src_text: str, cmd: str, prefix: str, suffix: str = "\n") -> str:
+        out_parts = []
+        pos = 0
+        pat = re.compile(rf"\\{cmd}\*?(?:\[[^\]]*\])?\{{")
+        while True:
+            m = pat.search(src_text, pos)
+            if not m:
+                out_parts.append(src_text[pos:])
+                break
+            out_parts.append(src_text[pos : m.start()])
+            raw_title, next_pos = _extract_braced(src_text, m.end() - 1)
+            raw_title = re.sub(r"\\\\(?:\[[^\]]*\])?", " — ", raw_title)
+            raw_title = re.sub(r"\\(?:Large|large|Huge|normalfont|bfseries)\b", "", raw_title)
+            raw_title = re.sub(r"\\mbox\{([^{}]*)\}", r"\1", raw_title)
+            raw_title = raw_title.replace("{", "").replace("}", "")
+            clean_title = re.sub(r"\s+", " ", _clean_inline_tex(raw_title)).strip()
+            out_parts.append(f"\n{prefix}{clean_title}{suffix}")
+            pos = next_pos
+        return "".join(out_parts)
+
+    body = _replace_heading_cmd(body, "part", "# Part: ")
+    body = _replace_heading_cmd(body, "chapter", "# ")
+    body = _replace_heading_cmd(body, "section", "## ")
+    body = _replace_heading_cmd(body, "subsection", "### ")
+    body = _replace_heading_cmd(body, "subsubsection", "#### ")
+    body = _replace_heading_cmd(body, "paragraph", "**", "** ")
 
     # Abstract
     body = re.sub(
@@ -363,7 +547,8 @@ def latex_to_markdown(latex_text: str) -> str:
         if inc:
             path = inc.group(1).strip()
             cap_out = caption or path
-            return f"\n![{cap_out}]({path})\n*{cap_out}*\n"
+            alt_text = os.path.splitext(os.path.basename(path))[0] if path else "figure"
+            return f"\n![{alt_text}]({path})\n\n*{cap_out}*\n"
         if caption:
             return f"\n> **[Diagram]** {caption}\n"
         return "\n"
@@ -383,14 +568,29 @@ def latex_to_markdown(latex_text: str) -> str:
         if cap_m:
             cap_raw, _ = _extract_braced(inner, cap_m.end() - 1)
             caption = _clean_inline_tex(cap_raw)
-        tab_m = re.search(
-            r"\\begin\{(?:tabularx|tabular)\}(?:\{[^}]*\})?(?:\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\})?(.*?)\\end\{(?:tabularx|tabular)\}",
-            inner,
-            flags=re.DOTALL,
-        )
-        if not tab_m:
+        tab_open = re.search(r"\\begin\{(tabularx|tabular)\}", inner)
+        if not tab_open:
             return f"\n**Table:** {caption}\n" if caption else "\n"
-        tab_body = tab_m.group(1)
+        env_kind = tab_open.group(1)
+        tab_end = inner.find(rf"\end{{{env_kind}}}", tab_open.end())
+        if tab_end == -1:
+            return f"\n**Table:** {caption}\n" if caption else "\n"
+        cur = tab_open.end()
+        # Skip optional width argument {width} for tabularx and column spec {cols}
+        args_to_skip = 2 if env_kind == "tabularx" else 1
+        for _ in range(args_to_skip):
+            while cur < tab_end and inner[cur].isspace():
+                cur += 1
+            if cur < tab_end and inner[cur] == "[":
+                # Optional vertical alignment [t]/[b]/[c]
+                close_b = inner.find("]", cur)
+                if close_b != -1 and close_b < tab_end:
+                    cur = close_b + 1
+                while cur < tab_end and inner[cur].isspace():
+                    cur += 1
+            if cur < tab_end and inner[cur] == "{":
+                _, cur = _extract_braced(inner, cur)
+        tab_body = inner[cur:tab_end]
         tab_body = re.sub(r"\\(?:toprule|midrule|bottomrule|hline|addlinespace)\b(?:\[[^\]]*\])?", "", tab_body)
         # Split into rows on \\ (not escaped \\\\)
         raw_rows = [r.strip() for r in re.split(r"\\\\", tab_body) if r.strip()]
@@ -434,15 +634,96 @@ def latex_to_markdown(latex_text: str) -> str:
     body = re.sub(r"\\item\s*", "- ", body)
 
     # Inline formatting & citations (run thrice to handle nested \textbf{\texttt{...}})
-    body = re.sub(r"\\allowbreak\b", "", body)
+    body = re.sub(r"\\allowbreak\s*", "", body)
+    body = body.replace("{[}", "[").replace("{]}", "]")
     body = re.sub(r"\\label\{.*?\}", "", body)
     body = re.sub(r"\\markboth\{[^}]*\}\{[^}]*\}", "", body)
     body = re.sub(r"\\lstset\{[^}]*\}", "", body)
     body = re.sub(r"\\(?:small|footnotesize|scriptsize|tiny|normalsize|large|Large)\b", "", body)
     body = re.sub(r"\\(?:renewcommand|setlength)\{[^}]*\}\{[^}]*\}", "", body)
-    body = re.sub(r"~?\\(?:cite|citet|citep)\{(.*?)\}", r" [\1]", body)
-    body = re.sub(r"\(\s*\\(?:cref|Cref|ref|eqref)\{(.*?)\}\s*\)", r"(\1)", body)
-    body = re.sub(r"~?\\(?:cref|Cref|ref|eqref)\{(.*?)\}", r" `\1`", body)
+    used_cite_keys: list[str] = []
+
+    def _replace_cite(m: re.Match[str]) -> str:
+        keys = [k.strip() for k in m.group(1).split(",") if k.strip()]
+        if not bib_entries:
+            return " [" + ", ".join(keys) + "]"
+        rendered = []
+        for k in keys:
+            if k not in used_cite_keys and k in bib_entries:
+                used_cite_keys.append(k)
+            rendered.append(bib_entries[k][0] if k in bib_entries else k)
+        return " (" + "; ".join(rendered) + ")"
+
+    body = re.sub(r"~?\\(?:cite|citet|citep)\{(.*?)\}", _replace_cite, body)
+
+    def _resolve_ref_num(label: str, include_prefix: bool = False) -> str:
+        lbl = label.strip()
+        kind, num = label_num_map.get(lbl, ("", ""))
+        if not num:
+            return lbl
+        if not include_prefix:
+            return num
+        prefix_map = {
+            "fig": "그림 ",
+            "tab": "표 ",
+            "lst": "Listing ",
+            "chap": "장 ",
+            "sec": "절 ",
+        }
+        return f"{prefix_map.get(kind, '')}{num}"
+
+    # When text already has a noun prefix ("Table~", "Listing~", "그림~", "표~"), emit bare number.
+    body = re.sub(
+        r"(\b(?:Table|Figure|Listing|Section|Chapter)|(?:표|그림|코드|절|부록))~?\\(?:cref|Cref|ref|eqref)\{(.*?)\}",
+        lambda m: f"{m.group(1)} {_resolve_ref_num(m.group(2), include_prefix=False)}",
+        body,
+    )
+    # Standalone \Cref / \cref includes its Korean/English kind prefix.
+    body = re.sub(
+        r"\\(?:Cref|cref)\{(.*?)\}",
+        lambda m: _resolve_ref_num(m.group(1), include_prefix=True),
+        body,
+    )
+    # Remaining \ref / \eqref emit bare number.
+    body = re.sub(
+        r"~?\\(?:ref|eqref)\{(.*?)\}",
+        lambda m: f" {_resolve_ref_num(m.group(1), include_prefix=False)}",
+        body,
+    )
+    def _replace_texttt_balanced(src_text: str) -> str:
+        out_parts = []
+        pos = 0
+        pat = re.compile(r"\\texttt\{")
+        while True:
+            m = pat.search(src_text, pos)
+            if not m:
+                out_parts.append(src_text[pos:])
+                break
+            out_parts.append(src_text[pos : m.start()])
+            cur = m.end()
+            depth = 1
+            while cur < len(src_text) and depth > 0:
+                if src_text[cur] == "\\" and cur + 1 < len(src_text):
+                    cur += 2
+                    continue
+                if src_text[cur] == "{":
+                    depth += 1
+                elif src_text[cur] == "}":
+                    depth -= 1
+                cur += 1
+            raw_inner = src_text[m.end() : cur - 1]
+            clean_inner = (
+                raw_inner.replace(r"\{", "{")
+                .replace(r"\}", "}")
+                .replace(r"\_", "_")
+                .replace(r"\%", "%")
+                .replace(r"\&", "&")
+            )
+            out_parts.append(f"`{clean_inner}`")
+            pos = cur
+        return "".join(out_parts)
+
+    body = _replace_texttt_balanced(body)
     for _ in range(3):
         body = re.sub(r"\\texttt\{([^{}]*)\}", r"`\1`", body)
         body = re.sub(r"\\verb\|([^|]*)\|", r"`\1`", body)
@@ -463,30 +744,46 @@ def latex_to_markdown(latex_text: str) -> str:
 
     # Bibliography markers
     body = re.sub(r"\\bibliographystyle\{.*?\}", "", body)
-    body = re.sub(r"\\bibliography\{.*?\}", "\n## References\n*(See references.bib)*\n", body)
+    if bib_entries:
+        ref_keys = used_cite_keys or list(bib_entries.keys())
+        bib_md = "\n## 참고 문헌 (References)\n\n" + "\n".join(
+            f"- {bib_entries[k][2]}" for k in ref_keys if k in bib_entries
+        ) + "\n"
+        body = re.sub(r"\\bibliography\{.*?\}", lambda _m: bib_md, body)
+    else:
+        body = re.sub(r"\\bibliography\{.*?\}", "\n## References\n*(See references.bib)*\n", body)
 
     # Common layout-only commands and environments must never leak into previews.
-    body = re.sub(r"\\addcontentsline\{[^}]+\}\{[^}]+\}\{([^{}]*)\}", r"\n**\1**\n", body)
+    body = re.sub(r"\\addcontentsline\{[^}]+\}\{[^}]+\}\{[^{}]*\}", "", body)
     body = re.sub(r"\\(?:phantomsection|noindent|smallskip|medskip|bigskip)\b", "", body)
     body = re.sub(r"\\(?:vspace|hspace)\*?\{[^}]*\}", "", body)
     body = re.sub(r"\\(?:begin|end)\{(?:description|flushright|flushleft|quote)\}", "", body)
     body = re.sub(r"\\(?:centering|raggedright|raggedleft)\b", "", body)
+    body = re.sub(r"\\mbox\{([^{}]*)\}", r"\1", body)
+    body = re.sub(r"\\\\\[[^\]]*\]", "\n", body)
 
-    # Restore code blocks
+    # Restore code and display math blocks (strip \label inside display math)
     for idx, block in enumerate(code_blocks):
         body = body.replace(f"__CODE_BLOCK_{idx}__", block)
+    for idx, block in enumerate(math_blocks):
+        clean_math = re.sub(r"\\label\{[^}]*\}", "", block)
+        body = body.replace(f"__MATH_BLOCK_{idx}__", clean_math)
 
     header_lines = []
-    if title_match:
-        title_clean = re.sub(r"\\\\", " — ", title_match.group(1).strip())
+    if title_raw:
+        title_clean = re.sub(r"\\color\{[^}]*\}", "", title_raw)
+        title_clean = re.sub(r"\\\\(?:\[[^\]]*\])?", " — ", title_clean.strip())
         for _ in range(3):
             title_clean = re.sub(r"\\[a-zA-Z]+\{([^{}]*)\}", r"\1", title_clean)
         title_clean = re.sub(r"\\[a-zA-Z]+\s*", "", title_clean).replace("{", "").replace("}", "")
-        header_lines.append(f"# {title_clean.strip()}\n")
-    if author_match:
-        author_clean = re.sub(r"\\\\", ", ", author_match.group(1).strip())
+        title_clean = re.sub(r"\s+", " ", title_clean).strip()
+        header_lines.append(f"# {title_clean}\n")
+    if author_raw:
+        author_clean = re.sub(r"\\color\{[^}]*\}", "", author_raw)
+        author_clean = re.sub(r"\\\\(?:\[[^\]]*\])?", ", ", author_clean.strip())
         author_clean = re.sub(r"\\[a-zA-Z]+\s*", "", author_clean).replace("{", "").replace("}", "")
-        header_lines.append(f"**Author:** {author_clean.strip()}\n")
+        author_clean = re.sub(r"\s+", " ", author_clean).strip()
+        header_lines.append(f"**Author:** {author_clean}\n")
 
     result = "\n".join(header_lines) + "\n" + body
     result = re.sub(r"\n{3,}", "\n\n", result).strip() + "\n"
@@ -500,6 +797,8 @@ _PREVIEW_BOX_LABELS = {
     "notebox": "Technical Note",
     "architecturebox": "Architecture Trade-off",
     "pitfallbox": "Production Pitfall",
+    "historybox": "역사의 장면",
+    "outputbox": "Active Output Check",
     "exercisesbox": "Summary & Exercises",
 }
 

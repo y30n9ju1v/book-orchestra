@@ -20,14 +20,25 @@
         "description": "Optional local project/repository directory to inspect statically and convert into secret-redacted, code-grounded book materials. Mutually exclusive with slides_file.",
         "default": null
       },
+      "output_format": {
+        "type": "string",
+        "enum": ["asciidoc", "latex"],
+        "description": "Target manuscript format. 'asciidoc' (default) authors final_book.adoc + modular chapters/*.adoc and compiles HTML5/PDF directly without needing Markdown export; 'latex' uses the legacy LaTeX pipeline.",
+        "default": "asciidoc"
+      },
+      "template_dir": {
+        "type": "string",
+        "description": "Directory containing the target book template (template.adoc for AsciiDoc or template.tex for LaTeX; e.g., templates/oreilly_style_book, templates/manning_in_action_book, templates/systems_handbook).",
+        "default": "templates/oreilly_style_book"
+      },
       "latex_template_dir": {
         "type": "string",
-        "description": "Directory containing the target LaTeX book template (e.g., templates/oreilly_style_book, templates/manning_in_action_book, templates/systems_handbook).",
+        "description": "Backwards-compatible alias for template_dir.",
         "default": "templates/oreilly_style_book"
       },
       "output_dir": {
         "type": "string",
-        "description": "Output directory for the generated book manuscript (PDF, LaTeX, Markdown, modular chapters).",
+        "description": "Output directory for the generated book manuscript (AsciiDoc/HTML/PDF + modular chapters, or legacy LaTeX/PDF/Markdown).",
         "default": "./book_output_agy"
       },
       "proposal_filename": {

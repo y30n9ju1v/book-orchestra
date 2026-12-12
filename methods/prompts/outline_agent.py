@@ -70,12 +70,13 @@ Outline every chapter promised by `book_proposal.md` into a publisher-grade peda
     * `part_title`: Logical Book Part (if applicable).
     * `learning_objectives`: 3-5 concrete engineering skills/mental models gained in this chapter.
     * `pedagogical_hook`: Real-world production scenario or failure story opening the chapter.
-    * `exercises_and_takeaways`: Key summary takeaways + 2-3 senior-level architecture/hands-on exercises.
+    * `exercises_and_takeaways`: Key summary takeaways + 2-3 senior-level architecture/hands-on exercises + self-check rubric or Appendix answer pointer.
+    * `active_output_plan`: Ultralearning-aligned learn-by-doing plan for this chapter combining: (a) 1-2 mid-chapter `outputbox` checkpoints (**Predict-Before-Running**, **Closed-Book Retrieval / Feynman Explain-Back**, or **Break-It Bug-Hunt Drill** targeting the #1 bottleneck of the chapter), (b) a **Directness Hands-On Mission** (a 15-20 min fill-in-the-blank `TODO` coding/derivation task with an automated pass/fail check or visual diff), and (c) 1 **Open-Ended Experimentation Challenge** inviting the reader to modify/extend the working artifact beyond the textbook answer. Also include a top-level **Metalearning Map** in the Preface distinguishing concepts to understand, facts to reference, and core skills to drill by hand.
     * `subsections`: Each subsection includes:
         * `subsection_title`
         * `content_bullets`: Specific technical details tied directly to `book_proposal.md` / `technical_notes.md`.
         * `code_listing_plan`: What runnable/idiomatic code or config snippet to write and annotate (or `"None"` if conceptual).
-        * `callout_box_plan`: Recommended `tipbox`, `warningbox`, `pitfallbox`, `notebox`, or `architecturebox` topic.
+        * `callout_box_plan`: Recommended `tipbox`, `warningbox`, `pitfallbox`, `notebox`, `architecturebox`, or `outputbox` topic.
         * `citation_hints`: Exact canonical papers, RFCs, frameworks, tools, or datasets mentioned in the source materials. Format: `"Author (Exact Title)"` if known, else `"research paper or technical report introducing '[Exact Name]'"`. Never hallucinate authors.
 
 ### Strict Output Format (JSON)

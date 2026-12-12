@@ -2649,6 +2649,13 @@ class TestAsciiDocBookOrchestraWorkflow(unittest.TestCase):
             self.assertTrue(tools["asciidoc_typst_submodule"]["has_rust_writer"])
             self.assertTrue(tools["asciidoc_typst_submodule"]["has_ts_normalizer"])
             self.assertTrue(manifest["asciidoc_typst_submodule"]["present"])
+            if tools["asciidoc_typst_submodule"].get("cli_rust_bin"):
+                # Adapter generates .typ via tools/asciidoc-typst/rust/src/typst_writer.rs
+                typ_path = os.path.join(out_dir, "final_book.typ")
+                self.assertTrue(os.path.isfile(typ_path))
+                with open(typ_path, "r", encoding="utf-8") as tf:
+                    typ_src = tf.read()
+                self.assertIn("#set document(", typ_src)
             if tools["asciidoctor"]:
                 self.assertTrue(os.path.isfile(res["final_book_html"]))
             if tools["asciidoctor-pdf"] or tools["asciidoc-typst"]:

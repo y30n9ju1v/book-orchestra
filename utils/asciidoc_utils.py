@@ -39,14 +39,15 @@ def detect_asciidoc_typst_submodule(repo_root: str | None = None) -> dict[str, A
     rust_writer = os.path.join(sub_dir, "rust", "src", "typst_writer.rs")
     ts_norm = os.path.join(sub_dir, "typescript", "src", "safeDocument.ts")
     lean_bin = os.path.join(sub_dir, "lean", ".lake", "build", "bin", "safeDocumentVerify")
+    cli_dir = os.path.join(root, "tools", "asciidoc_typst_cli")
+    cli_py = os.path.join(cli_dir, "adoc_to_safe_doc.py")
+    cli_rust_bin = os.path.join(cli_dir, "target", "release", "asciidoc-typst-cli")
+    if not os.path.isfile(cli_rust_bin):
+        cli_rust_bin = os.path.join(cli_dir, "target", "debug", "asciidoc-typst-cli")
     adapter_cmd = (
         os.environ.get("BOOK_ORCHESTRA_ASCIIDOC_TYPST_CMD")
         or shutil.which("asciidoc-typst")
-        or (
-            os.path.join(sub_dir, "target", "release", "asciidoc-typst")
-            if os.path.isfile(os.path.join(sub_dir, "target", "release", "asciidoc-typst"))
-            else None
-        )
+        or (cli_py if (os.path.isfile(cli_py) and os.path.isfile(cli_rust_bin)) else None)
     )
     return {
         "present": os.path.isfile(spec_path) and os.path.isfile(rust_writer),
@@ -55,6 +56,7 @@ def detect_asciidoc_typst_submodule(repo_root: str | None = None) -> dict[str, A
         "has_ts_normalizer": os.path.isfile(ts_norm),
         "lean_verifier": lean_bin if os.path.isfile(lean_bin) else None,
         "typst_bin": shutil.which("typst"),
+        "cli_rust_bin": cli_rust_bin if os.path.isfile(cli_rust_bin) else None,
         "adapter_cmd": adapter_cmd,
     }
 
@@ -320,8 +322,15 @@ def compile_asciidoc_pdf(
 
     sub = detect_asciidoc_typst_submodule()
     if sub["adapter_cmd"]:
+        import sys as _sys
+
+        base_cmd = (
+            [_sys.executable, sub["adapter_cmd"]]
+            if str(sub["adapter_cmd"]).endswith(".py")
+            else [sub["adapter_cmd"]]
+        )
         adapter_cmd = [
-            sub["adapter_cmd"],
+            *base_cmd,
             os.path.abspath(adoc_path),
             "-o",
             os.path.abspath(pdf_out_path),

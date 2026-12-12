@@ -2645,9 +2645,13 @@ class TestAsciiDocBookOrchestraWorkflow(unittest.TestCase):
             self.assertTrue(ok, issues)
 
             tools = detect_asciidoc_tools()
+            self.assertTrue(tools["asciidoc_typst_submodule"]["present"])
+            self.assertTrue(tools["asciidoc_typst_submodule"]["has_rust_writer"])
+            self.assertTrue(tools["asciidoc_typst_submodule"]["has_ts_normalizer"])
+            self.assertTrue(manifest["asciidoc_typst_submodule"]["present"])
             if tools["asciidoctor"]:
                 self.assertTrue(os.path.isfile(res["final_book_html"]))
-            if tools["asciidoctor-pdf"]:
+            if tools["asciidoctor-pdf"] or tools["asciidoc-typst"]:
                 self.assertTrue(os.path.isfile(res["final_book_pdf"]))
             self.assertGreaterEqual(len(res["chapters"]), 2)
             self.assertTrue(all(p.endswith(".adoc") for p in res["chapters"]))

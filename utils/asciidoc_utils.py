@@ -31,11 +31,43 @@ def get_last_adoc_compile_mode() -> str:
     return _LAST_ADOC_COMPILE_MODE
 
 
-def detect_asciidoc_tools() -> dict[str, str | None]:
-    """Locate installed AsciiDoc CLI compilers (`asciidoctor`, `asciidoctor-pdf`)."""
+def detect_asciidoc_typst_submodule(repo_root: str | None = None) -> dict[str, Any]:
+    """Inspect the bundled `tools/asciidoc-typst` submodule and its CLI/Typst readiness."""
+    root = repo_root or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    sub_dir = os.path.join(root, "tools", "asciidoc-typst")
+    spec_path = os.path.join(sub_dir, "SAFE_DOCUMENT_SPEC.md")
+    rust_writer = os.path.join(sub_dir, "rust", "src", "typst_writer.rs")
+    ts_norm = os.path.join(sub_dir, "typescript", "src", "safeDocument.ts")
+    lean_bin = os.path.join(sub_dir, "lean", ".lake", "build", "bin", "safeDocumentVerify")
+    adapter_cmd = (
+        os.environ.get("BOOK_ORCHESTRA_ASCIIDOC_TYPST_CMD")
+        or shutil.which("asciidoc-typst")
+        or (
+            os.path.join(sub_dir, "target", "release", "asciidoc-typst")
+            if os.path.isfile(os.path.join(sub_dir, "target", "release", "asciidoc-typst"))
+            else None
+        )
+    )
+    return {
+        "present": os.path.isfile(spec_path) and os.path.isfile(rust_writer),
+        "path": sub_dir,
+        "has_rust_writer": os.path.isfile(rust_writer),
+        "has_ts_normalizer": os.path.isfile(ts_norm),
+        "lean_verifier": lean_bin if os.path.isfile(lean_bin) else None,
+        "typst_bin": shutil.which("typst"),
+        "adapter_cmd": adapter_cmd,
+    }
+
+
+def detect_asciidoc_tools(repo_root: str | None = None) -> dict[str, Any]:
+    """Locate installed AsciiDoc CLI compilers and the `tools/asciidoc-typst` submodule."""
+    sub = detect_asciidoc_typst_submodule(repo_root=repo_root)
     return {
         "asciidoctor": shutil.which("asciidoctor"),
         "asciidoctor-pdf": shutil.which("asciidoctor-pdf"),
+        "typst": sub["typst_bin"],
+        "asciidoc-typst": sub["adapter_cmd"],
+        "asciidoc_typst_submodule": sub,
     }
 
 
@@ -269,7 +301,11 @@ def compile_asciidoc_pdf(
     timeout: int = 120,
     strict_asciidoc: bool = False,
 ) -> tuple[bool, str]:
-    """Compile `<adoc_stem>.adoc` to PDF via `asciidoctor-pdf` (or report missing engine)."""
+    """Compile `<adoc_stem>.adoc` to PDF.
+
+    Prefers the `tools/asciidoc-typst` CLI adapter (via `BOOK_ORCHESTRA_ASCIIDOC_TYPST_CMD`
+    or `asciidoc-typst` binary) when available, and falls back to `asciidoctor-pdf`.
+    """
     global _LAST_ADOC_COMPILE_MODE
     adoc_path = os.path.join(cwd, f"{adoc_stem}.adoc")
     if not os.path.isfile(adoc_path):
@@ -282,10 +318,23 @@ def compile_asciidoc_pdf(
         _LAST_ADOC_COMPILE_MODE = "failed"
         return False, "; ".join(syn_issues)
 
+    sub = detect_asciidoc_typst_submodule()
+    if sub["adapter_cmd"]:
+        adapter_cmd = [
+            sub["adapter_cmd"],
+            os.path.abspath(adoc_path),
+            "-o",
+            os.path.abspath(pdf_out_path),
+        ]
+        proc = subprocess.run(adapter_cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout, check=False)
+        if proc.returncode == 0 and os.path.isfile(pdf_out_path):
+            _LAST_ADOC_COMPILE_MODE = "asciidoc-typst"
+            return True, (proc.stderr or proc.stdout).strip()
+
     bin_path = shutil.which("asciidoctor-pdf")
     if not bin_path:
         _LAST_ADOC_COMPILE_MODE = "adoc_only"
-        return (not strict_asciidoc), "asciidoctor-pdf binary not found"
+        return (not strict_asciidoc), "No asciidoc-typst adapter or asciidoctor-pdf binary found"
 
     cmd = [
         bin_path,

@@ -35,6 +35,8 @@ struct CliCover {
     #[serde(default)]
     author: String,
     #[serde(default)]
+    translator: String,
+    #[serde(default)]
     publisher: String,
     #[serde(default)]
     front_image_path: String,
@@ -139,6 +141,8 @@ fn main() -> ExitCode {
         body_justification: true,
         chapter_starts_on_new_page: true,
         facing_pages: false,
+        list_of_figures: true,
+        list_of_tables: true,
         accent_color: Some("#1B365D"),
         page_width: "7in",
         page_height: "9.25in",
@@ -166,6 +170,7 @@ fn main() -> ExitCode {
         title: cover_title,
         subtitle: req.cover.subtitle.as_str(),
         author: cover_author,
+        translator: req.cover.translator.as_str(),
         publisher: req.cover.publisher.as_str(),
         front_image_path: req.cover.front_image_path.as_str(),
         back_image_path: req.cover.back_image_path.as_str(),

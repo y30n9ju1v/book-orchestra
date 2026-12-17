@@ -45,15 +45,15 @@ For an existing software project, pass `"codebase_dir": "path/to/local/repositor
   - `plotting_model_name: "flash"` (Matplotlib chart generation & Visual QA critic loop — fast/efficient Hydrogen/Flash tier)
   - Parallel Reference Discovery (`type_name="research"`) automatically uses `"flash"` when `writer_model_name` is `"inherit"`.
 
-BookOrchestra emits portable AsciiDoc and deliberately does not own PDF typography or page-layout templates. Render the resulting manuscript with the downstream `asciidoc-typst` template. The optional `template_dir` setting exists only for legacy LaTeX output and must point to an external template.
+BookOrchestra emits portable AsciiDoc and deliberately does not own PDF typography or page-layout templates. Render the resulting manuscript with the downstream `asciidoc-typst` template.
 
 ## Ultralearning & Active Output Contract
 Every BookOrchestra book pairs explanation with learn-by-doing practice inspired by *Ultralearning*:
 - **Metalearning**: Preface includes a chapter-by-chapter map distinguishing concepts to understand, references to look up, and core procedures to build by hand.
-- **Directness, Drill, Feedback, Retrieval & Experimentation**: Each chapter includes 1–2 `.Active Output & Ultralearning Check` sidebars (`**** ... ****` in AsciiDoc, `outputbox` in legacy LaTeX) combining a hands-on `TODO` mini-mission (with automated `assert`/visual feedback), a focused Bug-Hunt drill on the chapter's #1 bottleneck, a Predict/Closed-Book Retrieval prompt, and an open-ended variation experiment backed by concise self-check answers or an Appendix answer key.
+- **Directness, Drill, Feedback, Retrieval & Experimentation**: Each chapter includes 1–2 `.Active Output & Ultralearning Check` sidebars (`**** ... ****`) combining a hands-on `TODO` mini-mission (with automated `assert`/visual feedback), a focused Bug-Hunt drill on the chapter's #1 bottleneck, a Predict/Closed-Book Retrieval prompt, and an open-ended variation experiment backed by concise self-check answers or an Appendix answer key.
 
 ## Generated Outputs in `output_dir`
-### Default Mode (`output_format: "asciidoc"`)
+### Output
 AsciiDoc itself is human-readable plain text and a single source of truth, so no separate `final_book.md` export is needed:
 - `final_book.adoc`: Full canonical AsciiDoc book manuscript (with `figures/` in `output_dir`)
 - `final_book.html`: Standalone HTML5 book compiled via `asciidoctor` (with TOC, syntax highlighting, and MathJax STEM math)
@@ -61,6 +61,3 @@ AsciiDoc itself is human-readable plain text and a single source of truth, so no
 - `asciidoc_writeup/chapters/ch01_*.adoc`, `ch02_*.adoc`, ...: Modular per-chapter AsciiDoc files
 - `build_manifest.json`: Build metadata recording `output_format: "asciidoc"`, `render_mode`, `final_book_adoc`, `final_book_html`, `delivered_pdf`, and `markdown_exported: false`
 - `book_continuity_ledger.json`, `outline.json`, `content_refinement_workdir/peer_reviews/`: Continuity ledger, blueprint, and 3-Persona Editorial Review Board JSON assessments
-
-### Legacy Mode (`output_format: "latex"`)
-- `final_book.tex`, `final_book.pdf` (or `preview_book.pdf`), `final_book.md`, `latex_writeup/chapters/ch01_*.tex`

@@ -1109,20 +1109,11 @@ async def run_book_orchestra_workflow(
     and in unit/integration tests with mocked workflow primitives.
     """
     output_format = str(workflow_args.get("output_format") or "asciidoc").strip().lower()
-    if output_format not in ("asciidoc", "latex"):
-        raise ValueError(
-            f"Unsupported output_format: {output_format!r}. Expected 'asciidoc' or 'latex'."
-        )
+    if output_format != "asciidoc":
+        raise ValueError("BookOrchestra supports AsciiDoc output only.")
     raw_materials_rel = workflow_args.get("raw_materials_dir")
     slides_rel = workflow_args.get("slides_file")
     codebase_rel = workflow_args.get("codebase_dir")
-    template_rel = workflow_args.get("template_dir") or workflow_args.get(
-        "latex_template_dir"
-    )
-    if output_format == "latex" and not template_rel:
-        raise ValueError(
-            "template_dir is required for legacy LaTeX output; AsciiDoc output uses no BookOrchestra template."
-        )
     output_rel = workflow_args.get("output_dir", "./book_output_agy")
     proposal_filename = workflow_args.get("proposal_filename", "book_proposal.md")
     notes_filename = workflow_args.get("technical_notes_filename", "technical_notes.md")
@@ -1144,7 +1135,8 @@ async def run_book_orchestra_workflow(
     visual_density = _normalize_visual_density(
         workflow_args.get("visual_density", "high")
     )
-    strict_latex = bool(workflow_args.get("strict_latex", False))
+    strict_asciidoc = bool(workflow_args.get("strict_asciidoc", False))
+    strict_latex = False
     max_reflections = int(workflow_args.get("max_reflections", 2))
     raw_cutoff = workflow_args.get("research_cutoff")
     if not raw_cutoff or str(raw_cutoff).strip().lower() in ("current", "auto", "latest", "none", "null"):
@@ -1163,13 +1155,6 @@ async def run_book_orchestra_workflow(
         0, int(workflow_args.get("plotting_max_critic_rounds", 3))
     )
 
-    latex_template_dir = None
-    if template_rel:
-        latex_template_dir = (
-            template_rel
-            if os.path.isabs(template_rel)
-            else os.path.join(_WORK_ROOT, template_rel)
-        )
     base_dir_arg = (
         output_rel
         if os.path.isabs(output_rel)
@@ -1185,9 +1170,7 @@ async def run_book_orchestra_workflow(
         )
         from utils.slide_ingestion import prepare_slide_materials
 
-        validate_slide_output_workspace(
-            slides_path, base_dir_arg, latex_template_dir
-        )
+        validate_slide_output_workspace(slides_path, base_dir_arg)
         slide_result = prepare_slide_materials(
             slides_path,
             os.path.join(base_dir_arg, "raw_materials"),
@@ -1210,9 +1193,7 @@ async def run_book_orchestra_workflow(
         )
         from utils.codebase_ingestion import prepare_codebase_materials
 
-        validate_codebase_output_workspace(
-            codebase_path, base_dir_arg, latex_template_dir
-        )
+        validate_codebase_output_workspace(codebase_path, base_dir_arg)
         codebase_result = prepare_codebase_materials(
             codebase_path,
             os.path.join(base_dir_arg, "raw_materials"),
@@ -1247,7 +1228,6 @@ async def run_book_orchestra_workflow(
     ) = prepare_safe_output_workspace(
         raw_materials_dir=raw_materials_dir,
         output_dir=base_dir_arg,
-        latex_template_dir=latex_template_dir,
     )
     base_dir = str(base_path)
     target_raw_dir = str(target_raw_path)
@@ -1860,7 +1840,7 @@ async def run_book_orchestra_workflow(
             author_voice=author_voice,
             visual_density=visual_density,
             research_cutoff=research_cutoff,
-            strict_asciidoc=strict_latex,
+            strict_asciidoc=strict_asciidoc,
             max_reflections=max_reflections,
             model_tier=model_tier,
             reflection_model_tier=reflection_model_tier,

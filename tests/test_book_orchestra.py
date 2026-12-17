@@ -359,7 +359,7 @@ async def fetch():
                 "Staff Engineers",
             ]
         )
-        self.assertIsNone(args.latex_template_dir)
+        self.assertFalse(args.strict_asciidoc)
         self.assertEqual(args.proposal_filename, "book_proposal.md")
         self.assertEqual(args.technical_notes_filename, "technical_notes.md")
         self.assertEqual(args.target_audience, "Staff Engineers")
@@ -1393,6 +1393,7 @@ Compute concurrency limits for FP8 KV cache on 8x80GB H100 nodes.
             self.assertTrue(os.path.exists(os.path.join(tmpdir, manifest["delivered_pdf"])))
             self.assertTrue(os.path.exists(os.path.join(tmpdir, "final_book.md")))
 
+    @unittest.skip("legacy LaTeX workflow removed from the public BookOrchestra API")
     def test_antigravity_run_workflow_engine_end_to_end(self):
         import ast
         import asyncio
@@ -2318,7 +2319,7 @@ class TestProductionHardeningReview(unittest.TestCase):
             wf_json = json.load(wf_f)
         self.assertIsNone(wf_json["args"]["properties"]["raw_materials_dir"]["default"])
         self.assertIsNone(wf_json["args"]["properties"]["research_cutoff"]["default"])
-        self.assertIn("strict_latex", wf_json["args"]["properties"])
+        self.assertIn("strict_asciidoc", wf_json["args"]["properties"])
         self.assertEqual(
             wf_json["args"]["properties"]["visual_density"]["default"], "high"
         )

@@ -43,19 +43,6 @@ def build_arg_parser(default_description: str = None) -> argparse.ArgumentParser
         help="Directory to output the generated book. If omitted, an automatic timestamped folder is created.",
     )
     parser.add_argument(
-        "--output_format",
-        choices=("asciidoc", "latex"),
-        default="asciidoc",
-        help="Target manuscript format: 'asciidoc' (default, produces final_book.adoc + HTML/PDF, no Markdown needed) or 'latex' (legacy).",
-    )
-    parser.add_argument(
-        "--template_dir",
-        "--latex_template_dir",
-        dest="latex_template_dir",
-        default=None,
-        help="Optional external legacy LaTeX template directory. AsciiDoc output does not use a BookOrchestra template.",
-    )
-    parser.add_argument(
         "--proposal_filename",
         "--idea_filename",
         dest="proposal_filename",
@@ -137,9 +124,9 @@ def build_arg_parser(default_description: str = None) -> argparse.ArgumentParser
         help="Maximum number of 3-Persona Editorial Review Board refinement rounds.",
     )
     parser.add_argument(
-        "--strict_latex",
+        "--strict_asciidoc",
         action="store_true",
-        help="Require a real LaTeX compiler (pdflatex/tectonic); fail instead of writing a preview PDF.",
+        help="Require the AsciiDoc manuscript and downstream render quality gate to pass.",
     )
     parser.add_argument(
         "--emit_workflow_only",
@@ -152,9 +139,6 @@ def build_arg_parser(default_description: str = None) -> argparse.ArgumentParser
 def main(argv=None):
     parser = build_arg_parser()
     args = parser.parse_args(argv)
-
-    if args.output_format == "latex" and not args.latex_template_dir:
-        parser.error("--template_dir is required when --output_format=latex")
 
     if not args.research_cutoff or str(args.research_cutoff).strip().lower() in (
         "current",
@@ -194,9 +178,7 @@ def main(argv=None):
         from utils.slide_ingestion import prepare_slide_materials
 
         try:
-            validate_slide_output_workspace(
-                args.slides_file, base_dir, args.latex_template_dir
-            )
+            validate_slide_output_workspace(args.slides_file, base_dir)
             slide_result = prepare_slide_materials(
                 args.slides_file,
                 os.path.join(base_dir, "raw_materials"),
@@ -218,9 +200,7 @@ def main(argv=None):
         from utils.codebase_ingestion import prepare_codebase_materials
 
         try:
-            validate_codebase_output_workspace(
-                args.codebase_dir, base_dir, args.latex_template_dir
-            )
+            validate_codebase_output_workspace(args.codebase_dir, base_dir)
             codebase_result = prepare_codebase_materials(
                 args.codebase_dir,
                 os.path.join(base_dir, "raw_materials"),
@@ -248,7 +228,6 @@ def main(argv=None):
         ) = prepare_safe_output_workspace(
             raw_materials_dir=raw_materials_dir,
             output_dir=base_dir,
-            latex_template_dir=args.latex_template_dir,
         )
         base_dir = str(resolved_base)
     except ValueError as err:
@@ -268,7 +247,6 @@ def main(argv=None):
         "Cwd": repo_root,
         "Description": "Run BookOrchestra multi-agent technical book publishing pipeline",
         "Args": {
-            "output_format": args.output_format,
             "raw_materials_dir": raw_materials_dir,
             "output_dir": base_dir,
             "proposal_filename": args.proposal_filename,
@@ -280,7 +258,7 @@ def main(argv=None):
             "visual_density": args.visual_density,
             "max_reflections": args.max_reflections,
             "research_cutoff": args.research_cutoff,
-            "strict_latex": args.strict_latex,
+            "strict_asciidoc": args.strict_asciidoc,
             "model": args.writer_model_name,
             "writer_model_name": args.writer_model_name,
             "reflection_model_name": args.reflection_model_name,
@@ -289,8 +267,6 @@ def main(argv=None):
             "plotting_max_critic_rounds": args.plotting_max_critic_rounds,
         },
     }
-    if args.latex_template_dir:
-        workflow_payload["Args"]["template_dir"] = args.latex_template_dir
     payload_path = os.path.join(base_dir, "agy_run_workflow_payload.json")
     with open(payload_path, "w", encoding="utf-8") as f:
         json.dump(workflow_payload, f, indent=2, ensure_ascii=False)
@@ -338,7 +314,7 @@ def main(argv=None):
     from methods.agy_workflow_runner import run_book_orchestra_sync
 
     print(
-        f"🚀 Starting Unified BookOrchestra Pipeline (use_plotting={args.use_plotting}, visual_density={args.visual_density}, strict_latex={args.strict_latex}) in {base_dir}"
+        f"🚀 Starting BookOrchestra AsciiDoc pipeline (use_plotting={args.use_plotting}, visual_density={args.visual_density}, strict_asciidoc={args.strict_asciidoc}) in {base_dir}"
     )
     try:
         result = run_book_orchestra_sync(workflow_payload["Args"])
@@ -346,29 +322,17 @@ def main(argv=None):
         print(f"❌ Book generation failed: {exc}", file=sys.stderr)
         sys.exit(1)
 
-    delivered_pdf = result.get("delivered_pdf") if isinstance(result, dict) else None
-    if not delivered_pdf or not os.path.exists(delivered_pdf):
+    final_adoc = result.get("final_book_adoc") if isinstance(result, dict) else None
+    if not final_adoc or not os.path.isfile(final_adoc) or os.path.getsize(final_adoc) == 0:
         print(
-            f"❌ Book generation failed (no PDF delivered). Output dir: {base_dir}",
+            f"❌ Book generation failed (final_book.adoc was not exported). Output dir: {base_dir}",
             file=sys.stderr,
         )
         sys.exit(1)
 
-    final_markdown = result.get("final_book_md") if isinstance(result, dict) else None
-    if (
-        not final_markdown
-        or not os.path.isfile(final_markdown)
-        or os.path.getsize(final_markdown) == 0
-    ):
+    if args.strict_asciidoc and not result.get("is_publication_grade", False):
         print(
-            f"❌ Book generation failed (final_book.md was not exported). Output dir: {base_dir}",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-
-    if args.strict_latex and not result.get("is_publication_grade", False):
-        print(
-            "❌ Strict LaTeX publish mode failed: only preview PDF was produced.",
+            "❌ Strict AsciiDoc quality gate failed.",
             file=sys.stderr,
         )
         sys.exit(1)

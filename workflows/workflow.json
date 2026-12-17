@@ -20,25 +20,9 @@
         "description": "Optional local project/repository directory to inspect statically and convert into secret-redacted, code-grounded book materials. Mutually exclusive with slides_file.",
         "default": null
       },
-      "output_format": {
-        "type": "string",
-        "enum": ["asciidoc", "latex"],
-        "description": "Target manuscript format. 'asciidoc' (default) authors final_book.adoc + modular chapters/*.adoc and compiles HTML5/PDF directly without needing Markdown export; 'latex' uses the legacy LaTeX pipeline.",
-        "default": "asciidoc"
-      },
-      "template_dir": {
-        "type": ["string", "null"],
-        "description": "Optional external template.tex directory for legacy LaTeX output. AsciiDoc output delegates layout to asciidoc-typst and does not use this setting.",
-        "default": null
-      },
-      "latex_template_dir": {
-        "type": ["string", "null"],
-        "description": "Backwards-compatible alias for template_dir.",
-        "default": null
-      },
       "output_dir": {
         "type": "string",
-        "description": "Output directory for the generated book manuscript (AsciiDoc/HTML/PDF + modular chapters, or legacy LaTeX/PDF/Markdown).",
+        "description": "Output directory for the generated portable AsciiDoc manuscript and modular chapters.",
         "default": "./book_output_agy"
       },
       "proposal_filename": {
@@ -87,9 +71,9 @@
         "description": "YYYY-MM cutoff date for technical reference synthesis, or null/'current' for runtime current month.",
         "default": null
       },
-      "strict_latex": {
+      "strict_asciidoc": {
         "type": "boolean",
-        "description": "Require a real LaTeX compiler (XeLaTeX/LuaLaTeX/Tectonic/pdfLaTeX); fail instead of outputting preview_book.pdf.",
+        "description": "Fail when the AsciiDoc syntax or downstream rendering quality gate does not pass.",
         "default": false
       },
       "model": {

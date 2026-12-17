@@ -174,7 +174,7 @@ class HybridLiteratureAgent:
         processed_tasks = set()
 
         # --- PHASE 1: DISCOVERY & RETRIEVAL ---
-        self._safe_print(f"📚 Phase 1: Analyzing Blueprint & Executing Reference Search Tasks...")
+        self._safe_print("📚 Phase 1: Analyzing Blueprint & Executing Reference Search Tasks...")
 
         search_tasks = self._collect_search_tasks(outline)
         self._safe_print(
@@ -232,7 +232,7 @@ class HybridLiteratureAgent:
         if not active_tasks:
             return
 
-        self._safe_print(f"   🔎 Phase 1a: Reference Candidates Discovery (MaxPool=10)...")
+        self._safe_print("   🔎 Phase 1a: Reference Candidates Discovery (MaxPool=10)...")
         all_candidates_with_tasks = []
 
         with ThreadPoolExecutor(max_workers=10) as executor:
@@ -257,7 +257,7 @@ class HybridLiteratureAgent:
                     )
 
         self._safe_print(
-            f"   📊 Phase 1b: Semantic Scholar & Metadata Enrichment..."
+            "   📊 Phase 1b: Semantic Scholar & Metadata Enrichment..."
         )
 
         for item in all_candidates_with_tasks:
@@ -514,10 +514,10 @@ class HybridLiteratureAgent:
         if task.get("search_type") == "targeted":
             prompt = f"""
             Identify the SPECIFIC foundational paper, systems publication, RFC, or official technical report described by this hint: "{task['focus']}".
-            
+
             CONTEXT: {task['context']}
             CUTOFF DATE: Published BEFORE {cutoff_date}
-            
+
             INSTRUCTIONS:
             1. Use Google Search to find the EXACT title, authors, venue/publisher, and year of this reference.
             2. If the hint refers to an open-source system, framework, protocol, or benchmark, find the canonical paper, technical report, or specification introducing it.
@@ -529,12 +529,12 @@ class HybridLiteratureAgent:
         else:
             prompt = f"""
             Find 8-12 authoritative systems/engineering papers, technical reports, classic books, or standards matching the search task. Only return strictly relevant references.
-            
+
             SEARCH TASK: {task['focus']}
             CONTEXT FOR TASK: {task['context']}
             BROADER ENGINEERING PROBLEM: {core_problem}
             CUTOFF DATE: Published BEFORE {cutoff_date}
-            
+
             INSTRUCTIONS:
             1. Use Google Search to find REAL systems/engineering references (OSDI, SOSP, NSDI, SIGMOD, VLDB, NeurIPS, ICML, ICLR, RFCs, O'Reilly/Addison-Wesley books, official engineering whitepapers).
             2. Prioritize foundational, high-impact, and production-relevant works.

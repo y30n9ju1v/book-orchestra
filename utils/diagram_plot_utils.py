@@ -18,7 +18,6 @@ Technical Book Architecture Diagram & Benchmark Plot Utilities for BookOrchestra
 
 import ast
 import base64
-import io
 import os
 import re
 import json

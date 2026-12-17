@@ -145,6 +145,9 @@ Inside `output_dir`:
 - `methods/`: Modular agent classes (`agents/`) and publisher prompts (`prompts/`)
 - `templates/`: Publisher LaTeX templates (`oreilly_style_book/`, `manning_in_action_book/`, `systems_handbook/`)
 - `autoraters/`: 3-Persona Editorial Review Board (`agent_review.py`) and SxS book evaluators (`sxs_book_quality.py`)
-- `examples/distributed_llm_systems_book/`: Complete IT/Engineering book proposal and technical benchmark notes
+- `examples/`: Reproducible proposal, technical-note, and provenance-manifest inputs for distributed LLM systems, computer graphics, functional async programming, 3D vision, neural graphics, and MLIR/Jetson books
+- `formal/fp_backbone_of_async/`: Lean 4 models and machine-checked companion proofs used by the functional async example
 - `utils/`: Antigravity agent bridge (`agent_runtime_utils.py`), diagram/plot helpers (`diagram_plot_utils.py`), PDF/LaTeX/Markdown utilities (`pdf_utils.py`)
 - `tests/`: Automated unit & end-to-end workflow tests (`test_book_orchestra.py`)
+
+Original lecture PDFs and external source-repository checkouts are local inputs and are intentionally excluded from Git. Commit derived notes and provenance manifests only; keep third-party source material under each example's ignored `source_pdfs/` or `source_repositories/` directory, or pass an external path directly to the CLI.

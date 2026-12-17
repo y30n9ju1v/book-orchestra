@@ -43,7 +43,7 @@ def send_notification_email(recipient_email, paper_name, attachments=None):
         msg["To"] = recipient_email
         msg["Subject"] = f"BookOrchestra: {paper_name} is Complete!"
 
-        body = f"""
+        body = """
         <html>
         <body>
             <h2>📚 BookOrchestra Publishing Notification</h2>

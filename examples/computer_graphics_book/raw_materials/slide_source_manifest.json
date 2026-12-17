@@ -1,0 +1,154 @@
+{
+  "source_file": "ComputerGraphics (16 lecture slide decks)",
+  "source_type": "pdf_lecture_decks",
+  "source_sha256": "257d548765e8f39ea0b1a2e0e567e4fd9cefaa030ef1fe45288ecca15d258488",
+  "slide_count": 16,
+  "included_slide_count": 16,
+  "hidden_slide_count": 0,
+  "slides": [
+    {
+      "slide_number": 1,
+      "source_locator": "01_lec-01_slides.pdf",
+      "title": "Introduction / 15-362/662 | Computer Graphics / Lecture 01 | Introduction",
+      "page_count": 56,
+      "sha256": "29592b9af47c4573319fbfb4d1921cb6762282bc93af227924f837fdbcb823a6",
+      "included_in_book": true,
+      "figures": []
+    },
+    {
+      "slide_number": 2,
+      "source_locator": "02_lec-02_slides.pdf",
+      "title": "Math & Code Review / 15-362/662 | Computer Graphics / Lecture 02 | Math & Code",
+      "page_count": 77,
+      "sha256": "064fcf5d98567aa7ca5fe16b40ebd32e64a3e24d49916b89f9d14eac05edc534",
+      "included_in_book": true,
+      "figures": []
+    },
+    {
+      "slide_number": 3,
+      "source_locator": "03_lec-03_slides.pdf",
+      "title": "Coordinate Spaces / & Transformations / 15-362/662 | Computer Graphics",
+      "page_count": 63,
+      "sha256": "6be2c1abc990e7cb1f4ea574980b8528c1684f4db90f1db455c966e5fd56e7c0",
+      "included_in_book": true,
+      "figures": []
+    },
+    {
+      "slide_number": 4,
+      "source_locator": "04_lec-04_slides.pdf",
+      "title": "Perspective Projection / & Rasterization / 15-362/662 | Computer Graphics",
+      "page_count": 65,
+      "sha256": "24f19d81e09f2d17860359c4670bd26fbdc84c2b9887d6ec198c6a577216538c",
+      "included_in_book": true,
+      "figures": []
+    },
+    {
+      "slide_number": 5,
+      "source_locator": "05_lec-05_slides.pdf",
+      "title": "Transparency / & Texturing / 15-362/662 | Computer Graphics",
+      "page_count": 80,
+      "sha256": "79ea6b84b66c5112f4747b5bb0e34612fd0e0f27f3e03d487c89d20679951b6d",
+      "included_in_book": true,
+      "figures": []
+    },
+    {
+      "slide_number": 6,
+      "source_locator": "06_lec-06_slides.pdf",
+      "title": "Introduction To / Geometry / 15-362/662 | Computer Graphics",
+      "page_count": 49,
+      "sha256": "45f9407ee5fe1ece8a6e941ab225a5ef191e7bcccb666e37a9ee044c89aff0ab",
+      "included_in_book": true,
+      "figures": []
+    },
+    {
+      "slide_number": 7,
+      "source_locator": "07_lec-07_slides.pdf",
+      "title": "Digital Geometric Processing / 15-362/662 | Computer Graphics / Lecture 07 | Geometry Processing",
+      "page_count": 55,
+      "sha256": "7f28146d1b985acc028833c51ac4b1689fe78ebea08132bd94813c44a5347cba",
+      "included_in_book": true,
+      "figures": []
+    },
+    {
+      "slide_number": 8,
+      "source_locator": "08_lec-08_slides.pdf",
+      "title": "Spatial Data Structures / 15-362/662 | Computer Graphics / Lecture 08 | Spatial Structures",
+      "page_count": 68,
+      "sha256": "abb7e0ef89a39c1d16e3ef5591f6dd8bc747475361d61a27d2a2f69f62281388",
+      "included_in_book": true,
+      "figures": []
+    },
+    {
+      "slide_number": 9,
+      "source_locator": "09_lec-09_slides.pdf",
+      "title": "Color / 15-362/662 | Computer Graphics / Lecture 09 | Color",
+      "page_count": 49,
+      "sha256": "36ba16b3cd1a106d67887e658e60751a12c8f1d7ba2e223fc629c91de2392eda",
+      "included_in_book": true,
+      "figures": []
+    },
+    {
+      "slide_number": 10,
+      "source_locator": "10_lec-10_slides.pdf",
+      "title": "Radiometry / 15-362/662 | Computer Graphics / Lecture 10 | Radiometry",
+      "page_count": 48,
+      "sha256": "b3111d081694c7c5b794cb3b920b24e9ce385b8b5cc44161d1a9ba8249e899db",
+      "included_in_book": true,
+      "figures": []
+    },
+    {
+      "slide_number": 11,
+      "source_locator": "11_lec-11-real_slides.pdf",
+      "title": "The Rendering Equation / 15-362/662 | Computer Graphics / Lecture 11 | Rendering Equation",
+      "page_count": 52,
+      "sha256": "d54b1308b5e766a0d076da93cc66eaa56b06e22c2e04a1ce16917e8d9fbb6687",
+      "included_in_book": true,
+      "figures": []
+    },
+    {
+      "slide_number": 12,
+      "source_locator": "12_lec-12_slides.pdf",
+      "title": "Variance Reduction / 15-362/662 | Computer Graphics / Lecture 12 | Variance Reduction",
+      "page_count": 53,
+      "sha256": "8ba3e02a6ac8daab0cdd44af089673dfd8af58a196ef6101d385123cf3a1c908",
+      "included_in_book": true,
+      "figures": []
+    },
+    {
+      "slide_number": 13,
+      "source_locator": "13_lec-13_slides.pdf",
+      "title": "The Bidirectional Reflectance / Distribution Function / 15-362/662 | Computer Graphics",
+      "page_count": 55,
+      "sha256": "19a98b8805a05317fe387d33818c183d11eba18a17fef1df63c4d28fe1e8547d",
+      "included_in_book": true,
+      "figures": []
+    },
+    {
+      "slide_number": 14,
+      "source_locator": "14_lec-14_slides.pdf",
+      "title": "The Principles Of Animation / 15-362/662 | Computer Graphics / Lecture 14 | Animation Principles",
+      "page_count": 59,
+      "sha256": "f84d8fee65227d4624b58302b3784e4cc4bf3558854508c7aa4e1779437143f7",
+      "included_in_book": true,
+      "figures": []
+    },
+    {
+      "slide_number": 15,
+      "source_locator": "15_lec-15_slides.pdf",
+      "title": "Splines & Kinematics / 15-362/662 | Computer Graphics / Lecture 15 | Kinematics",
+      "page_count": 60,
+      "sha256": "1b4cf765df0cf7f6d1493ca31a08c29dcb429784d46dc2f38e80ed488cb38001",
+      "included_in_book": true,
+      "figures": []
+    },
+    {
+      "slide_number": 16,
+      "source_locator": "16_lec-16_slides.pdf",
+      "title": "Simulations / 15-362/662 | Computer Graphics / Lecture 16 | Simulations",
+      "page_count": 77,
+      "sha256": "7d864e86d72e65e19df816b08f179e0113e96163c3dc8ca20b07dd8207df31f7",
+      "included_in_book": true,
+      "figures": []
+    }
+  ]
+}

@@ -10,6 +10,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "Apache-2.0"}
 dependencies = [
+    "fonttools>=4.58.0,<4.69.0",
     "json-repair>=0.30.0,<1.0.0",
     "matplotlib>=3.8.0,<4.0.0",
     "mistune>=3.0.0,<4.0.0",
@@ -36,6 +37,12 @@ target-version = "py310"
 [tool.ruff.lint]
 select = ["E", "F", "W"]
 ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# These entrypoints are evaluated by Antigravity, which injects the workflow
+# globals and supports top-level await before normal Python imports run.
+"methods/agy_workflow_runner.py" = ["E402", "F821"]
+"workflows/book_orchestra_workflow.py" = ["E402", "F704", "F821"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

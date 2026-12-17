@@ -16,11 +16,7 @@
 Side-by-Side (SxS) Technical Book Quality Evaluator for BookOrchestra.
 """
 
-import json
-import os
 import threading
-import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from utils.pdf_utils import load_book
 from utils.llm_backend_utils import get_llm_parser

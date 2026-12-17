@@ -13,11 +13,17 @@ book_output*
 .mypy_cache/
 .pytest_cache/
 .ruff_cache/
+*.egg-info/
+.vscode/
 
 # Generated build and scratch directories
 /build/
 /tmp/
 **/.lake/
 
-# Rust adapter build artifacts
-tools/asciidoc_typst_cli/target/
+# Copyrighted or externally managed source material stays local. Commit the
+# derived notes and provenance manifests, not the original lecture decks or
+# a nested checkout of another repository.
+examples/*/source_pdfs/
+examples/*/source_repositories/
+examples/sparkle_repo/

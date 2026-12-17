@@ -16,7 +16,6 @@ import base64
 import html
 import os
 import re
-import json
 import shutil
 import struct
 import subprocess

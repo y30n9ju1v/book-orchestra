@@ -29,7 +29,7 @@ import subprocess
 import time
 import zlib
 import base64
-from typing import Dict, Any, Callable, Optional, List
+from typing import Any, Callable, Optional, List
 
 
 class _Part:
@@ -671,7 +671,7 @@ def call_agent_with_images(
                 )
                 if check_parsed_response_not_none and parsed_response is None:
                     raise ValueError(
-                        f"Parsed response is None in call_agent_with_images."
+                        "Parsed response is None in call_agent_with_images."
                     )
                 return {
                     "raw_response": raw_response,

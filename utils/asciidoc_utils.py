@@ -32,37 +32,29 @@ def get_last_adoc_compile_mode() -> str:
 
 
 def detect_asciidoc_typst_submodule(repo_root: str | None = None) -> dict[str, Any]:
-    """Inspect the bundled `tools/asciidoc-typst` submodule and its CLI/Typst readiness."""
-    root = repo_root or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    sub_dir = os.path.join(root, "tools", "asciidoc-typst")
-    spec_path = os.path.join(sub_dir, "SAFE_DOCUMENT_SPEC.md")
-    rust_writer = os.path.join(sub_dir, "rust", "src", "typst_writer.rs")
-    ts_norm = os.path.join(sub_dir, "typescript", "src", "safeDocument.ts")
-    lean_bin = os.path.join(sub_dir, "lean", ".lake", "build", "bin", "safeDocumentVerify")
-    cli_dir = os.path.join(root, "tools", "asciidoc_typst_cli")
-    cli_py = os.path.join(cli_dir, "adoc_to_safe_doc.py")
-    cli_rust_bin = os.path.join(cli_dir, "target", "release", "asciidoc-typst-cli")
-    if not os.path.isfile(cli_rust_bin):
-        cli_rust_bin = os.path.join(cli_dir, "target", "debug", "asciidoc-typst-cli")
+    """Report the optional external asciidoc-typst renderer.
+
+    The historical return shape is preserved for build-manifest compatibility,
+    but BookOrchestra no longer bundles the renderer as a nested submodule.
+    """
     adapter_cmd = (
         os.environ.get("BOOK_ORCHESTRA_ASCIIDOC_TYPST_CMD")
         or shutil.which("asciidoc-typst")
-        or (cli_py if (os.path.isfile(cli_py) and os.path.isfile(cli_rust_bin)) else None)
     )
     return {
-        "present": os.path.isfile(spec_path) and os.path.isfile(rust_writer),
-        "path": sub_dir,
-        "has_rust_writer": os.path.isfile(rust_writer),
-        "has_ts_normalizer": os.path.isfile(ts_norm),
-        "lean_verifier": lean_bin if os.path.isfile(lean_bin) else None,
+        "present": False,
+        "path": None,
+        "has_rust_writer": False,
+        "has_ts_normalizer": False,
+        "lean_verifier": None,
         "typst_bin": shutil.which("typst"),
-        "cli_rust_bin": cli_rust_bin if os.path.isfile(cli_rust_bin) else None,
+        "cli_rust_bin": None,
         "adapter_cmd": adapter_cmd,
     }
 
 
 def detect_asciidoc_tools(repo_root: str | None = None) -> dict[str, Any]:
-    """Locate installed AsciiDoc CLI compilers and the `tools/asciidoc-typst` submodule."""
+    """Locate installed AsciiDoc and optional asciidoc-typst compilers."""
     sub = detect_asciidoc_typst_submodule(repo_root=repo_root)
     return {
         "asciidoctor": shutil.which("asciidoctor"),
@@ -305,8 +297,8 @@ def compile_asciidoc_pdf(
 ) -> tuple[bool, str]:
     """Compile `<adoc_stem>.adoc` to PDF.
 
-    Prefers the `tools/asciidoc-typst` CLI adapter (via `BOOK_ORCHESTRA_ASCIIDOC_TYPST_CMD`
-    or `asciidoc-typst` binary) when available, and falls back to `asciidoctor-pdf`.
+    Prefers an external adapter configured via `BOOK_ORCHESTRA_ASCIIDOC_TYPST_CMD`
+    or the `asciidoc-typst` binary, then falls back to `asciidoctor-pdf`.
     """
     global _LAST_ADOC_COMPILE_MODE
     adoc_path = os.path.join(cwd, f"{adoc_stem}.adoc")

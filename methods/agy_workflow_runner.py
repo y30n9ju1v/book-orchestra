@@ -83,7 +83,6 @@ from utils.diagram_plot_utils import (
     DIAGRAM_PLANNER_AGENT_SYSTEM_PROMPT,
     PLOT_PLANNER_AGENT_SYSTEM_PROMPT,
     PLOT_VISUALIZER_AGENT_SYSTEM_PROMPT,
-    PLOT_CRITIC_AGENT_SYSTEM_PROMPT,
     execute_plot_code_worker,
     _find_matplotlib_python,
 )

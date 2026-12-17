@@ -144,7 +144,7 @@ class TestBookOrchestraImportsAndPrompts(unittest.TestCase):
         self.assertIn("lstlisting", format_agent_system_prompt)
 
 
-class TestBookManuscriptAndFrontend(unittest.TestCase):
+class TestBookManuscript(unittest.TestCase):
     def test_book_orchestra_does_not_bundle_layout_templates(self):
         self.assertFalse(os.path.exists(os.path.join(REPO_ROOT, "templates")))
 
@@ -168,21 +168,11 @@ class TestBookManuscriptAndFrontend(unittest.TestCase):
             "Typography restoration must be idempotent.",
         )
 
-    def test_frontend_example_and_legacy_assets(self):
+    def test_legacy_assets_are_absent(self):
         # Verify legacy paper templates and CVPR assets are removed
         self.assertFalse(os.path.exists(os.path.join(REPO_ROOT, "templates")))
         self.assertFalse(os.path.exists(os.path.join(REPO_ROOT, "paper_writing_cli.py")))
         self.assertFalse(os.path.exists(os.path.join(REPO_ROOT, "assets", "overview.png")))
-
-        fe_example = os.path.join(
-            REPO_ROOT, "frontend", "examples", "it_book_example.json"
-        )
-        self.assertTrue(os.path.exists(fe_example))
-        with open(fe_example, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        self.assertIn("idea", data)
-        self.assertIn("log", data)
-        self.assertIn("AtlasGW", data["idea"])
 
 
 class TestPdfUtilsAndCli(unittest.TestCase):

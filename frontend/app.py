@@ -154,17 +154,6 @@ def render_sidebar():
         "Select Authoring Model Tier", models, disabled=st.session_state.locked
     )
 
-    templates = [
-        "oreilly_style_book",
-        "manning_in_action_book",
-        "systems_handbook",
-    ]
-    selected_template = st.sidebar.selectbox(
-        "Select Book / Publisher Template",
-        templates,
-        disabled=st.session_state.locked,
-    )
-
     audiences = [
         "Senior / Staff Engineers & Architects",
         "Mid-to-Senior Software Engineers",
@@ -252,7 +241,6 @@ def render_sidebar():
 
     return (
         selected_model,
-        selected_template,
         selected_audience,
         selected_style,
         selected_author_voice,
@@ -264,7 +252,6 @@ def render_sidebar():
 
 (
     selected_model,
-    selected_template,
     selected_audience,
     selected_style,
     selected_author_voice,
@@ -390,7 +377,6 @@ def render_pdf_and_snapshots(pdf_path, snapshots_directory, download_key):
 def handle_live_execution(
     steps,
     email_input,
-    selected_template,
     selected_model,
     selected_audience,
     selected_style,
@@ -461,8 +447,6 @@ def handle_live_execution(
                 os.path.join(base_directory, "book_writing_cli.py"),
                 "--output_dir",
                 run_directory,
-                "--latex_template_dir",
-                os.path.join(base_directory, "templates", selected_template),
                 "--writer_model_name",
                 selected_model,
                 "--reflection_model_name",
@@ -1292,7 +1276,6 @@ else:
     handle_live_execution(
         steps,
         email_input,
-        selected_template,
         selected_model,
         selected_audience,
         selected_style,

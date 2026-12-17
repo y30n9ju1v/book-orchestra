@@ -2,8 +2,8 @@
 
 **BookOrchestra** transforms the PaperOrchestra multi-agent academic writing pipeline into an **Antigravity-native IT, Software Engineering, Systems, and AI Engineering Book Authoring & Publishing Framework** designed around the perspectives of:
 
-1. **Senior / Principal Software & Systems Engineers**: Enforces mental models, capacity math, production-grade code listings (`lstlisting` with error handling, backpressure, and timeouts), honest architectural trade-offs (latency vs. throughput, consistency vs. availability, cost vs. reliability), and real outage post-mortem lessons.
-2. **Professional Technical Publishers (O'Reilly, Manning, Addison-Wesley, Pragmatic Bookshelf)**: Enforces target-audience calibration, progressive chapter scaffolding, publisher callout boxes (`objectivesbox`, `tipbox`, `warningbox`, `pitfallbox`, `notebox`, `architecturebox`, `exercisesbox`), terminology consistency across chapters via a Continuity Ledger, modular LaTeX chapter splits, Markdown manuscript export, and a **3-Persona Editorial & Technical Review Board**.
+1. **Senior / Principal Software & Systems Engineers**: Enforces mental models, capacity math, production-grade code listings, honest architectural trade-offs (latency vs. throughput, consistency vs. availability, cost vs. reliability), and real outage post-mortem lessons.
+2. **Professional Technical Publishers**: Enforces target-audience calibration, progressive chapter scaffolding, native AsciiDoc callouts, terminology consistency across chapters via a Continuity Ledger, modular chapter splits, and a **3-Persona Editorial & Technical Review Board**.
 
 ---
 
@@ -18,15 +18,13 @@
    - [`utils/agent_runtime_utils.py`](utils/agent_runtime_utils.py): 외부 REST API 클라이언트(`google.genai`, `openai`)를 제거하고 Antigravity 에이전트 브리지(`set_antigravity_agent_runner`, `enable_agy_cli_runner`)로 대체했습니다.
 2. **이중 블라인드 논문 제약 제거 → 엔지니어링 & 출판 무결성(`TECHNICAL_BOOK_INTEGRITY_PROMPT`) 적용**
    - [`utils/prompt_utils.py`](utils/prompt_utils.py): 익명성·8페이지 학회 제한 대신 **벤치마크/성능 수치의 원천 데이터 근거(Grounding)**, **실행 가능하고 에러 처리가 포함된 프로덕션 코드 작성**, **과장 없는 트레이드오프 및 장애 모드 분석**을 강제합니다.
-3. **전문 출판사 기반 Book Templates (`templates/`)**
-   - [`templates/oreilly_style_book/`](templates/oreilly_style_book/template.tex): O'Reilly 스타일 실무 아키텍처 & 엔지니어링 가이드 (`\part`, `\chapter`, 코드 하이라이팅, 학습 목표·팁·경고·함정·아키텍처 트레이드오프·연습문제 박스 완비)
-   - [`templates/manning_in_action_book/`](templates/manning_in_action_book/template.tex): Manning "In Action" 스타일 프로젝트·코드 중심 점진적 구현 서적
-   - [`templates/systems_handbook/`](templates/systems_handbook/template.tex): Addison-Wesley / DDIA / Google SRE 스타일 Staff/Principal 엔지니어용 시스템 핸드북
+3. **조판 관심사 분리**
+   - BookOrchestra는 이식 가능한 AsciiDoc 원고와 메타데이터를 생성합니다. 글꼴, 여백, 본문 크기, 목차와 PDF 페이지 디자인은 downstream `asciidoc-typst` 템플릿이 담당합니다.
 4. **4단계 `run_workflow` 멀티 에이전트 파이프라인**
    - **Phase 1 (`1. Book Blueprint & Architecture Plan`)**: `Book Blueprint Architect` 에이전트가 `book_metadata`, `terminology_glossary`, `plotting_plan`, `chapter_plan` 생성 (`outline.json`)
    - **Phase 2 (`2. Technical Ecosystem Research & Architecture Visuals`)**: `parallel()`로 `research` 에이전트들이 검증 식별자(DOI, arXiv ID, RFC, ISBN, URL)와 cutoff 날짜를 검증한 레퍼런스(`references.bib`, `citation_map.json`)를 병렬 수집해 Preface 및 1장 집필 + `image-generator` 및 AST/프로세스 샌드박스 격리된 `matplotlib` 플로터가 아키텍처 다이어그램/벤치마크 차트 병렬 생성
-   - **Phase 3 (`3. Multi-Chapter Authoring & Continuity Ledger`)**: `book_continuity_ledger.json`으로 용어·라벨 일관성을 유지하며 전체 챕터 집필 및 모듈별 파일(`latex_writeup/chapters/chXX_*.tex`) 분할 저장
-   - **Phase 4 (`4. 3-Persona Editorial Review Board & Typesetting QA`)**: `parallel()`로 **Principal Systems Engineer**, **Executive Developmental Editor**, **Production & Copy Editor** 3인 편집위원회가 동시 감수 → Editor-in-Chief 메타 리뷰 및 원고 개선 → 렌더링된 페이지 스냅샷 및 정적 레이아웃 진단 기반 조판 QA 후 `final_book.pdf`, `final_book.tex`, `references.bib`, `figures/`, `final_book.md` 생성
+   - **Phase 3 (`3. Multi-Chapter Authoring & Continuity Ledger`)**: `book_continuity_ledger.json`으로 용어·라벨 일관성을 유지하며 전체 챕터 집필 및 모듈별 AsciiDoc 파일 분할 저장
+   - **Phase 4 (`4. 3-Persona Editorial Review Board & AsciiDoc QA`)**: `parallel()`로 **Principal Systems Engineer**, **Executive Developmental Editor**, **Production & Copy Editor** 3인 편집위원회가 동시 감수 → Editor-in-Chief 메타 리뷰 및 원고 개선 → 표준 AsciiDoc 문법·구조 QA 후 `final_book.adoc`, `figures/`, 메타데이터 생성
 
 ---
 
@@ -34,7 +32,7 @@
 
 ### 1. Directly in Antigravity Chat / `run_workflow`
 Ask Antigravity in chat:
-> *"Run BookOrchestra workflow on `/path/to/raw_materials` with the `oreilly_style_book` template."*
+> *"Run BookOrchestra workflow on `/path/to/raw_materials` and produce a portable AsciiDoc manuscript."*
 
 Or invoke `run_workflow` with:
 - **`ScriptPath`**: `workflows/book_orchestra_workflow.py`
@@ -42,7 +40,6 @@ Or invoke `run_workflow` with:
   ```json
   {
     "raw_materials_dir": "/path/to/raw_materials",
-    "latex_template_dir": "templates/oreilly_style_book",
     "output_dir": "./book_output_agy",
     "target_audience": "Senior Backend, Platform, and ML Systems Engineers",
     "book_style": "Practical Architecture & Production Engineering",
@@ -65,7 +62,6 @@ Or invoke `run_workflow` with:
 ```bash
 python3 book_writing_cli.py \
   --raw_materials_dir /path/to/raw_materials \
-  --latex_template_dir templates/oreilly_style_book \
   --output_dir ./book_output_llm_systems \
   --emit_workflow_only
 ```
@@ -82,7 +78,6 @@ PPTX와 슬라이드 PDF를 바로 입력할 수 있습니다. PPTX에서는 보
 ```bash
 python3 book_writing_cli.py \
   --slides_file ./lecture/async-programming.pptx \
-  --latex_template_dir templates/oreilly_style_book \
   --output_dir ./book_output_async_course \
   --target_audience "처음 비동기 프로그래밍을 배우는 개발자" \
   --book_style "친절한 개념 설명과 작은 예제가 풍부한 강의형 교재" \
@@ -106,7 +101,6 @@ python3 book_writing_cli.py \
 ```bash
 python3 book_writing_cli.py \
   --codebase_dir /path/to/local/repository \
-  --latex_template_dir templates/oreilly_style_book \
   --output_dir ./book_output_codebase \
   --target_audience "이 프로젝트를 처음 유지보수하는 개발자" \
   --book_style "아키텍처에서 실제 요청 흐름으로 내려가는 코드 워크스루" \
@@ -121,12 +115,9 @@ python3 book_writing_cli.py \
 
 ## Generated Outputs
 Inside `output_dir`:
-- `final_book.pdf`: Publication-grade book manuscript PDF compiled via `pdflatex` (`-no-shell-escape`) or `tectonic` inside an isolated TeX sandbox
-- `preview_book.pdf`: Semantic HTML preview with embedded Unicode/CJK font, generated only when no TeX engine is installed and `strict_latex=false`
-- `build_manifest.json`: Build metadata recording `render_mode` (`pdflatex`, `tectonic`, or `preview`) and `is_publication_grade`
-- `final_book.tex`: Complete compilable LaTeX book manuscript (with `references.bib` and `figures/` synced at `output_dir` root)
-- `final_book.md`: Clean Markdown book manuscript for Markdown/Pandoc/EPUB workflows; always exported alongside TeX/PDF for proposal, slide/PDF, and codebase inputs
-- `latex_writeup/chapters/ch01_*.tex`, `ch02_*.tex`, ...: Modular chapter-by-chapter LaTeX files
+- `final_book.adoc`: Portable source manuscript for downstream `asciidoc-typst` rendering
+- `asciidoc_writeup/chapters/ch01_*.adoc`, `ch02_*.adoc`, ...: Modular chapter files
+- `build_manifest.json`: Build metadata, source provenance, quality-gate results, and renderer detection
 - `book_continuity_ledger.json`: Tracked glossary terms, chapter titles, code listings, and cross-reference labels
 - `raw_materials/slide_source_manifest.json`: Slide/page-level provenance, original source hash, notes, and extracted-visual map when `--slides_file` is used
 - `raw_materials/codebase_source_manifest.json`: Selected path/symbol/hash provenance and redaction metadata when `--codebase_dir` is used
@@ -143,7 +134,6 @@ Inside `output_dir`:
 - `.agents/skills/book-orchestra/SKILL.md`: Workspace skill auto-discovered by Antigravity
 - `methods/agy_workflow_runner.py`: Core async workflow orchestration runner for `run_workflow` primitives
 - `methods/`: Modular agent classes (`agents/`) and publisher prompts (`prompts/`)
-- `templates/`: Publisher LaTeX templates (`oreilly_style_book/`, `manning_in_action_book/`, `systems_handbook/`)
 - `autoraters/`: 3-Persona Editorial Review Board (`agent_review.py`) and SxS book evaluators (`sxs_book_quality.py`)
 - `utils/`: Antigravity agent bridge (`agent_runtime_utils.py`), diagram/plot helpers (`diagram_plot_utils.py`), PDF/LaTeX/Markdown utilities (`pdf_utils.py`)
 - `tests/`: Automated unit & end-to-end workflow tests (`test_book_orchestra.py`)

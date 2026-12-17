@@ -52,8 +52,8 @@ def build_arg_parser(default_description: str = None) -> argparse.ArgumentParser
         "--template_dir",
         "--latex_template_dir",
         dest="latex_template_dir",
-        default="templates/oreilly_style_book",
-        help="Directory containing the book template (template.adoc or template.tex; e.g., templates/oreilly_style_book).",
+        default=None,
+        help="Optional external legacy LaTeX template directory. AsciiDoc output does not use a BookOrchestra template.",
     )
     parser.add_argument(
         "--proposal_filename",
@@ -153,6 +153,9 @@ def main(argv=None):
     parser = build_arg_parser()
     args = parser.parse_args(argv)
 
+    if args.output_format == "latex" and not args.latex_template_dir:
+        parser.error("--template_dir is required when --output_format=latex")
+
     if not args.research_cutoff or str(args.research_cutoff).strip().lower() in (
         "current",
         "auto",
@@ -192,7 +195,7 @@ def main(argv=None):
 
         try:
             validate_slide_output_workspace(
-                args.slides_file, args.latex_template_dir, base_dir
+                args.slides_file, base_dir, args.latex_template_dir
             )
             slide_result = prepare_slide_materials(
                 args.slides_file,
@@ -216,7 +219,7 @@ def main(argv=None):
 
         try:
             validate_codebase_output_workspace(
-                args.codebase_dir, args.latex_template_dir, base_dir
+                args.codebase_dir, base_dir, args.latex_template_dir
             )
             codebase_result = prepare_codebase_materials(
                 args.codebase_dir,
@@ -244,8 +247,8 @@ def main(argv=None):
             _,
         ) = prepare_safe_output_workspace(
             raw_materials_dir=raw_materials_dir,
-            latex_template_dir=args.latex_template_dir,
             output_dir=base_dir,
+            latex_template_dir=args.latex_template_dir,
         )
         base_dir = str(resolved_base)
     except ValueError as err:
@@ -267,8 +270,6 @@ def main(argv=None):
         "Args": {
             "output_format": args.output_format,
             "raw_materials_dir": raw_materials_dir,
-            "template_dir": args.latex_template_dir,
-            "latex_template_dir": args.latex_template_dir,
             "output_dir": base_dir,
             "proposal_filename": args.proposal_filename,
             "technical_notes_filename": args.technical_notes_filename,
@@ -288,6 +289,8 @@ def main(argv=None):
             "plotting_max_critic_rounds": args.plotting_max_critic_rounds,
         },
     }
+    if args.latex_template_dir:
+        workflow_payload["Args"]["template_dir"] = args.latex_template_dir
     payload_path = os.path.join(base_dir, "agy_run_workflow_payload.json")
     with open(payload_path, "w", encoding="utf-8") as f:
         json.dump(workflow_payload, f, indent=2, ensure_ascii=False)

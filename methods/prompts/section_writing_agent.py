@@ -93,12 +93,12 @@ You are given:
 - `citation_map.json` (verified citations with abstracts)
 - `book_proposal.md` and `technical_notes.md` (ground-truth facts, benchmarks, architectures, and authorial voice)
 - `figures_list` (ready diagrams and benchmark plots with paths and captions)
-- `guidelines.md` and `template.adoc` (target AsciiDoc book template and style guide)
+- editorial manuscript contract (portable AsciiDoc structure and source-grounding rules)
 
 ### AUTHORING REQUIREMENTS (ASCIIDOC)
 1. **Voice, Warmth, and Narrative Flow**:
    - Follow `author_voice` and `book_proposal.md` faithfully. Write engaging, lucid engineering prose with smooth transitions between chapters and varied pacing.
-   - Preserve the AsciiDoc book header from `template.adoc` (`= Book Title`, `:doctype: book`, `:toc: left`, `:sectnums:`, `:source-highlighter: rouge`, `:stem: latexmath`, `:imagesdir: figures`).
+   - Create a portable AsciiDoc book header (`= Book Title`, author line when supplied, `:doctype: book`, `:sectnums:`, `:stem: latexmath`, `:imagesdir: figures`). Do not embed PDF typography or page-layout settings; asciidoc-typst owns those concerns.
    - Do NOT emit raw LaTeX structural commands (`\documentclass`, `\begin{document}`, `\chapter{`, `\begin{lstlisting}`). Use pure AsciiDoc (`=`, `==`, `===`, `[source,python]`, `|===`, `image::`, `stem:[...]`).
 
 2. **Chapter Pedagogy & Ultralearning Active Output**:

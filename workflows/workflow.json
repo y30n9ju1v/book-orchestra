@@ -27,14 +27,14 @@
         "default": "asciidoc"
       },
       "template_dir": {
-        "type": "string",
-        "description": "Directory containing the target book template (template.adoc for AsciiDoc or template.tex for LaTeX; e.g., templates/oreilly_style_book, templates/manning_in_action_book, templates/systems_handbook).",
-        "default": "templates/oreilly_style_book"
+        "type": ["string", "null"],
+        "description": "Optional external template.tex directory for legacy LaTeX output. AsciiDoc output delegates layout to asciidoc-typst and does not use this setting.",
+        "default": null
       },
       "latex_template_dir": {
-        "type": "string",
+        "type": ["string", "null"],
         "description": "Backwards-compatible alias for template_dir.",
-        "default": "templates/oreilly_style_book"
+        "default": null
       },
       "output_dir": {
         "type": "string",

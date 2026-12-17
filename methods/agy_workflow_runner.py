@@ -24,7 +24,6 @@ Usage inside Antigravity:
       ScriptPath="workflows/book_orchestra_workflow.py",
       Args={
           "raw_materials_dir": "/path/to/raw_materials",
-          "latex_template_dir": "templates/oreilly_style_book",
           "output_dir": "./book_output_agy",
           "use_plotting": True,
           "visual_density": "high",
@@ -122,6 +121,15 @@ from utils.asciidoc_utils import (
     parse_agent_asciidoc_response,
     validate_asciidoc_syntax,
 )
+
+
+DEFAULT_EDITORIAL_GUIDELINES = """BookOrchestra manuscript contract:
+- Follow the proposal's structure, audience, terminology, and authorial voice.
+- Use standard, portable AsciiDoc book syntax without renderer-specific styling.
+- Ground code, measurements, and operational claims in the supplied source materials.
+- Prefer clear chapters, stable anchors, native admonitions, tables, source blocks, and figures.
+- Leave page design, typography, fonts, spacing, and PDF layout to asciidoc-typst.
+"""
 
 
 OUTLINE_SCHEMA = {
@@ -732,7 +740,6 @@ def _update_adoc_continuity_ledger(
 async def _run_asciidoc_authoring_and_qa(
     *,
     base_dir: str,
-    latex_template_dir: str,
     latex_writeup_dir: str,
     outline: dict,
     citation_map: dict,
@@ -771,13 +778,6 @@ async def _run_asciidoc_authoring_and_qa(
     if os.path.isdir(src_figs):
         shutil.copytree(src_figs, adoc_figs, dirs_exist_ok=True)
 
-    template_adoc_path = os.path.join(latex_template_dir, "template.adoc")
-    if not os.path.isfile(template_adoc_path):
-        template_adoc_path = os.path.join(
-            _WORK_ROOT, "templates", "oreilly_style_book", "template.adoc"
-        )
-    template_adoc_text = _read_text(template_adoc_path)
-
     book_meta = outline.get("book_metadata", {})
     if not isinstance(book_meta, dict):
         book_meta = {}
@@ -788,8 +788,8 @@ async def _run_asciidoc_authoring_and_qa(
         "author_voice": author_voice,
         "running_case_study": book_meta.get("running_case_study", ""),
         "terminology_glossary": book_meta.get("terminology_glossary", {}),
-        "existing_chapters_or_sections": re.findall(r"(?m)^==\s+(.+)$", template_adoc_text),
-        "defined_labels": sorted(set(re.findall(r"\[\[([^\],]+)", template_adoc_text))),
+        "existing_chapters_or_sections": [],
+        "defined_labels": [],
     }
 
     figures_context = (
@@ -821,8 +821,7 @@ async def _run_asciidoc_authoring_and_qa(
         + (f"--- INPUT: slide source provenance ---\n{slide_source_context}\n\n" if slide_source_context else "")
         + (f"--- INPUT: codebase source provenance ---\n{codebase_source_context}\n\n" if codebase_source_context else "")
         + f"--- INPUT: figures_list ---\n{figures_context}\n\n"
-        f"--- INPUT: guidelines.md ---\n{guidelines_text}\n\n"
-        f"--- INPUT: template.adoc ---\n{template_adoc_text}\n\n"
+        f"--- INPUT: editorial manuscript contract ---\n{guidelines_text}\n\n"
         f"Return the FULL completed AsciiDoc manuscript wrapped in ```asciidoc ... ```."
     )
 
@@ -1117,11 +1116,13 @@ async def run_book_orchestra_workflow(
     raw_materials_rel = workflow_args.get("raw_materials_dir")
     slides_rel = workflow_args.get("slides_file")
     codebase_rel = workflow_args.get("codebase_dir")
-    template_rel = (
-        workflow_args.get("template_dir")
-        or workflow_args.get("latex_template_dir")
-        or "templates/oreilly_style_book"
+    template_rel = workflow_args.get("template_dir") or workflow_args.get(
+        "latex_template_dir"
     )
+    if output_format == "latex" and not template_rel:
+        raise ValueError(
+            "template_dir is required for legacy LaTeX output; AsciiDoc output uses no BookOrchestra template."
+        )
     output_rel = workflow_args.get("output_dir", "./book_output_agy")
     proposal_filename = workflow_args.get("proposal_filename", "book_proposal.md")
     notes_filename = workflow_args.get("technical_notes_filename", "technical_notes.md")
@@ -1162,11 +1163,13 @@ async def run_book_orchestra_workflow(
         0, int(workflow_args.get("plotting_max_critic_rounds", 3))
     )
 
-    latex_template_dir = (
-        template_rel
-        if os.path.isabs(template_rel)
-        else os.path.join(_WORK_ROOT, template_rel)
-    )
+    latex_template_dir = None
+    if template_rel:
+        latex_template_dir = (
+            template_rel
+            if os.path.isabs(template_rel)
+            else os.path.join(_WORK_ROOT, template_rel)
+        )
     base_dir_arg = (
         output_rel
         if os.path.isabs(output_rel)
@@ -1183,7 +1186,7 @@ async def run_book_orchestra_workflow(
         from utils.slide_ingestion import prepare_slide_materials
 
         validate_slide_output_workspace(
-            slides_path, latex_template_dir, base_dir_arg
+            slides_path, base_dir_arg, latex_template_dir
         )
         slide_result = prepare_slide_materials(
             slides_path,
@@ -1208,7 +1211,7 @@ async def run_book_orchestra_workflow(
         from utils.codebase_ingestion import prepare_codebase_materials
 
         validate_codebase_output_workspace(
-            codebase_path, latex_template_dir, base_dir_arg
+            codebase_path, base_dir_arg, latex_template_dir
         )
         codebase_result = prepare_codebase_materials(
             codebase_path,
@@ -1243,8 +1246,8 @@ async def run_book_orchestra_workflow(
         latex_writeup_path,
     ) = prepare_safe_output_workspace(
         raw_materials_dir=raw_materials_dir,
-        latex_template_dir=latex_template_dir,
         output_dir=base_dir_arg,
+        latex_template_dir=latex_template_dir,
     )
     base_dir = str(base_path)
     target_raw_dir = str(target_raw_path)
@@ -1284,8 +1287,12 @@ async def run_book_orchestra_workflow(
         proposal_path,
         notes_path,
     )
-    template_text = _read_text(template_path)
-    guidelines_text = _read_text(guidelines_path)
+    template_text = _read_text(template_path) if os.path.isfile(template_path) else ""
+    guidelines_text = (
+        _read_text(guidelines_path)
+        if os.path.isfile(guidelines_path)
+        else DEFAULT_EDITORIAL_GUIDELINES
+    )
 
     # =========================================================================
     # PHASE 1: Book Blueprint & Table of Contents
@@ -1308,8 +1315,12 @@ async def run_book_orchestra_workflow(
             if codebase_source_context
             else ""
         )
-        + f"--- 'template.tex' ---\n{template_text}\n\n"
-        + f"--- 'guidelines.md' ---\n{guidelines_text}\n"
+        + (
+            f"--- 'template.tex' (legacy LaTeX only) ---\n{template_text}\n\n"
+            if template_text
+            else ""
+        )
+        + f"--- editorial manuscript contract ---\n{guidelines_text}\n"
     )
 
     raw_outline = await agent_fn(
@@ -1837,7 +1848,6 @@ async def run_book_orchestra_workflow(
     if output_format == "asciidoc":
         return await _run_asciidoc_authoring_and_qa(
             base_dir=base_dir,
-            latex_template_dir=latex_template_dir,
             latex_writeup_dir=latex_writeup_dir,
             outline=outline,
             citation_map=citation_map,

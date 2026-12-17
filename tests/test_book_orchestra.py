@@ -37,6 +37,28 @@ measured p99 latency is 240 ms under the documented test workload.
     return raw_dir
 
 
+def _write_test_latex_template(parent_dir):
+    template_dir = os.path.join(parent_dir, "legacy_latex_template")
+    os.makedirs(template_dir, exist_ok=True)
+    files = {
+        "template.tex": r"""\documentclass{book}
+\usepackage{setspace}
+\setstretch{1.12}
+\setlength{\parskip}{0.2\baselineskip}
+\setlength{\parindent}{1em}
+\begin{document}
+\chapter{Introduction}
+\end{document}
+""",
+        "guidelines.md": "# Legacy LaTeX test guidelines\n",
+        "references.bib": "",
+    }
+    for filename, content in files.items():
+        with open(os.path.join(template_dir, filename), "w", encoding="utf-8") as stream:
+            stream.write(content)
+    return template_dir
+
+
 class TestBookOrchestraImportsAndPrompts(unittest.TestCase):
     def test_agent_and_writer_imports_and_aliases(self):
         from methods.agents.outline_agent import OutlineAgent, BookBlueprintAgent
@@ -122,42 +144,14 @@ class TestBookOrchestraImportsAndPrompts(unittest.TestCase):
         self.assertIn("lstlisting", format_agent_system_prompt)
 
 
-class TestBookTemplatesAndFrontend(unittest.TestCase):
-    def test_book_templates_exist_and_have_publisher_environments(self):
-        required_envs = [
-            "objectivesbox",
-            "tipbox",
-            "warningbox",
-            "pitfallbox",
-            "notebox",
-            "architecturebox",
-            "exercisesbox",
-            "listings",
-            "lstset",
-        ]
-        for tpl in [
-            "oreilly_style_book",
-            "manning_in_action_book",
-            "systems_handbook",
-        ]:
-            tpl_dir = os.path.join(REPO_ROOT, "templates", tpl)
-            tex_path = os.path.join(tpl_dir, "template.tex")
-            guide_path = os.path.join(tpl_dir, "guidelines.md")
-            bib_path = os.path.join(tpl_dir, "references.bib")
+class TestBookManuscriptAndFrontend(unittest.TestCase):
+    def test_book_orchestra_does_not_bundle_layout_templates(self):
+        self.assertFalse(os.path.exists(os.path.join(REPO_ROOT, "templates")))
 
-            self.assertTrue(os.path.exists(tex_path), f"Missing {tex_path}")
-            self.assertTrue(os.path.exists(guide_path), f"Missing {guide_path}")
-            self.assertTrue(os.path.exists(bib_path), f"Missing {bib_path}")
+        from methods.agy_workflow_runner import DEFAULT_EDITORIAL_GUIDELINES
 
-            with open(tex_path, "r", encoding="utf-8") as f:
-                tex = f.read()
-            self.assertIn(r"\documentclass", tex)
-            self.assertIn(r"\chapter", tex)
-            self.assertIn(r"\usepackage{setspace}", tex)
-            self.assertIn(r"\setstretch{1.12}", tex)
-            self.assertIn(r"\setlength{\parskip}{0.2\baselineskip}", tex)
-            for env in required_envs:
-                self.assertIn(env, tex, f"{env} missing in {tpl}")
+        self.assertIn("portable AsciiDoc", DEFAULT_EDITORIAL_GUIDELINES)
+        self.assertIn("asciidoc-typst", DEFAULT_EDITORIAL_GUIDELINES)
 
     def test_body_reading_rhythm_is_restored_deterministically(self):
         from methods.agy_workflow_runner import _ensure_body_reading_rhythm
@@ -176,8 +170,7 @@ class TestBookTemplatesAndFrontend(unittest.TestCase):
 
     def test_frontend_example_and_legacy_assets(self):
         # Verify legacy paper templates and CVPR assets are removed
-        self.assertFalse(os.path.exists(os.path.join(REPO_ROOT, "templates", "cvpr2025")))
-        self.assertFalse(os.path.exists(os.path.join(REPO_ROOT, "templates", "iclr2025")))
+        self.assertFalse(os.path.exists(os.path.join(REPO_ROOT, "templates")))
         self.assertFalse(os.path.exists(os.path.join(REPO_ROOT, "paper_writing_cli.py")))
         self.assertFalse(os.path.exists(os.path.join(REPO_ROOT, "assets", "overview.png")))
 
@@ -366,7 +359,7 @@ async def fetch():
                 "Staff Engineers",
             ]
         )
-        self.assertEqual(args.latex_template_dir, "templates/oreilly_style_book")
+        self.assertIsNone(args.latex_template_dir)
         self.assertEqual(args.proposal_filename, "book_proposal.md")
         self.assertEqual(args.technical_notes_filename, "technical_notes.md")
         self.assertEqual(args.target_audience, "Staff Engineers")
@@ -453,7 +446,7 @@ async def fetch():
                 stream.write("module.exports = 'ignored';\n")
 
             validated_source, _, validated_output = validate_codebase_output_workspace(
-                root, template, output
+                root, output, template
             )
             self.assertEqual(str(validated_source), os.path.realpath(root))
             self.assertEqual(str(validated_output), os.path.realpath(output))
@@ -500,7 +493,7 @@ async def fetch():
 
             with self.assertRaisesRegex(ValueError, "VCS metadata"):
                 validate_codebase_output_workspace(
-                    root, template, os.path.join(root, ".git", "book_output")
+                    root, os.path.join(root, ".git", "book_output"), template
                 )
 
     def test_pptx_slide_ingestion_preserves_grounding_notes_and_visuals(self):
@@ -995,7 +988,7 @@ async def fetch():
             output_path = os.path.join(tmpdir, "output")
             with self.assertRaisesRegex(ValueError, "LaTeX template directory"):
                 validate_slide_output_workspace(
-                    slide_path, os.path.join(tmpdir, "missing-template"), output_path
+                    slide_path, output_path, os.path.join(tmpdir, "missing-template")
                 )
             self.assertFalse(os.path.exists(output_path))
             self.assertEqual(
@@ -1196,8 +1189,7 @@ Compute concurrency limits for FP8 KV cache on 8x80GB H100 nodes.
 
         with tempfile.TemporaryDirectory() as tmpdir:
             _write_test_raw_materials(tmpdir)
-
-            template_dir = os.path.join(REPO_ROOT, "templates", "oreilly_style_book")
+            template_dir = _write_test_latex_template(tmpdir)
 
             with (
                 patch(
@@ -1330,8 +1322,7 @@ Compute concurrency limits for FP8 KV cache on 8x80GB H100 nodes.
 
         with tempfile.TemporaryDirectory() as tmpdir:
             _write_test_raw_materials(tmpdir)
-
-            template_dir = os.path.join(REPO_ROOT, "templates", "systems_handbook")
+            template_dir = _write_test_latex_template(tmpdir)
 
             with (
                 patch(
@@ -1584,14 +1575,13 @@ async def acquire(tokens: int) -> bool:
         with tempfile.TemporaryDirectory() as tmpdir:
             out_dir = os.path.join(tmpdir, "book_out")
             raw_dir = _write_test_raw_materials(tmpdir)
+            template_dir = _write_test_latex_template(tmpdir)
             res = asyncio.run(
                 run_book_orchestra_workflow(
                     workflow_args={
                         "output_format": "latex",
                         "raw_materials_dir": raw_dir,
-                        "latex_template_dir": os.path.join(
-                            REPO_ROOT, "templates", "oreilly_style_book"
-                        ),
+                        "latex_template_dir": template_dir,
                         "output_dir": out_dir,
                         "use_plotting": True,
                         "max_reflections": 1,
@@ -2122,8 +2112,8 @@ class TestProductionHardeningReview(unittest.TestCase):
     def test_2_workspace_overlap_and_marker_protection(self):
         from utils.path_security import prepare_safe_output_workspace
 
-        tpl_dir = os.path.join(REPO_ROOT, "templates", "oreilly_style_book")
         with tempfile.TemporaryDirectory() as tmpdir:
+            tpl_dir = _write_test_latex_template(tmpdir)
             # Case A: input raw_materials lives inside output/raw_materials/book1 while output_dir=output
             out_dir = os.path.join(tmpdir, "output")
             nested_raw = os.path.join(out_dir, "raw_materials", "book1")
@@ -2133,7 +2123,9 @@ class TestProductionHardeningReview(unittest.TestCase):
                 f.write("important proposal")
 
             with self.assertRaises(ValueError):
-                prepare_safe_output_workspace(nested_raw, tpl_dir, out_dir)
+                prepare_safe_output_workspace(
+                    nested_raw, out_dir, latex_template_dir=tpl_dir
+                )
             # Source file MUST remain untouched!
             self.assertTrue(os.path.exists(marker_file))
 
@@ -2148,7 +2140,9 @@ class TestProductionHardeningReview(unittest.TestCase):
                 f.write("do not wipe me")
 
             with self.assertRaises(ValueError):
-                prepare_safe_output_workspace(separate_raw, tpl_dir, out_dir)
+                prepare_safe_output_workspace(
+                    separate_raw, out_dir, latex_template_dir=tpl_dir
+                )
             self.assertTrue(os.path.exists(os.path.join(unmanaged_target, "user_owned.txt")))
 
     def test_3_path_traversal_upload_and_image_agent_hardening(self):
@@ -2248,14 +2242,6 @@ class TestProductionHardeningReview(unittest.TestCase):
                 chosen_font = _find_preview_font()
                 if chosen_font is not None:
                     self.assertNotIn("NotoSansGothic", chosen_font)
-                for tpl_name in (
-                    "oreilly_style_book",
-                    "manning_in_action_book",
-                    "systems_handbook",
-                ):
-                    tpl_path = os.path.join(REPO_ROOT, "templates", tpl_name, "template.tex")
-                    with open(tpl_path, "r", encoding="utf-8") as tf:
-                        self.assertNotIn("Noto Sans Gothic", tf.read())
 
     def test_visual_density_coverage_and_user_figure_catalog(self):
         import base64
@@ -2457,16 +2443,10 @@ class TestAsciiDocBookOrchestraWorkflow(unittest.TestCase):
             validate_asciidoc_syntax,
         )
 
-        for tpl_name in (
-            "oreilly_style_book",
-            "manning_in_action_book",
-            "systems_handbook",
-        ):
-            tpl_path = os.path.join(REPO_ROOT, "templates", tpl_name, "template.adoc")
-            self.assertTrue(os.path.isfile(tpl_path), f"Missing {tpl_path}")
-            with open(tpl_path, "r", encoding="utf-8") as fh:
-                ok, issues = validate_asciidoc_syntax(fh.read())
-            self.assertTrue(ok, f"{tpl_name}/template.adoc invalid: {issues}")
+        ok, issues = validate_asciidoc_syntax(
+            "= Portable Book\nAuthor\n:doctype: book\n:sectnums:\n\n== Chapter 1\nText.\n"
+        )
+        self.assertTrue(ok, f"Portable AsciiDoc manuscript invalid: {issues}")
 
         # Catch unclosed block and leaked LaTeX
         bad_ok, bad_issues = validate_asciidoc_syntax(
@@ -2607,9 +2587,6 @@ class TestAsciiDocBookOrchestraWorkflow(unittest.TestCase):
                 run_book_orchestra_workflow(
                     workflow_args={
                         "raw_materials_dir": raw_dir,
-                        "template_dir": os.path.join(
-                            REPO_ROOT, "templates", "oreilly_style_book"
-                        ),
                         "output_dir": out_dir,
                         "use_plotting": False,
                         "max_reflections": 1,

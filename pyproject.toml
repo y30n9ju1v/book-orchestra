@@ -50,7 +50,7 @@ python_files = ["test_*.py"]
 
 [tool.setuptools.packages.find]
 include = ["autoraters*", "frontend*", "methods*", "utils*", "workflows*"]
-exclude = ["book_output*", "templates*", "tests*"]
+exclude = ["book_output*", "tests*"]
 
 [tool.setuptools]
 py-modules = ["book_writing_cli"]

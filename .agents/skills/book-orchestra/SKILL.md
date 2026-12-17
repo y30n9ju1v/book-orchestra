@@ -20,7 +20,6 @@ Call the `run_workflow` tool with `ScriptPath` pointing to `workflows/book_orche
   "Description": "Run BookOrchestra multi-agent technical book publishing pipeline",
   "Args": {
     "raw_materials_dir": "/path/to/raw_materials",
-    "latex_template_dir": "templates/oreilly_style_book",
     "output_dir": "./book_output_agy",
     "proposal_filename": "book_proposal.md",
     "technical_notes_filename": "technical_notes.md",
@@ -46,11 +45,7 @@ For an existing software project, pass `"codebase_dir": "path/to/local/repositor
   - `plotting_model_name: "flash"` (Matplotlib chart generation & Visual QA critic loop — fast/efficient Hydrogen/Flash tier)
   - Parallel Reference Discovery (`type_name="research"`) automatically uses `"flash"` when `writer_model_name` is `"inherit"`.
 
-## Available Publisher Templates (`templates/`)
-Every template provides both `template.adoc` (default AsciiDoc book template) and `template.tex` (legacy LaTeX):
-- `templates/oreilly_style_book`: O'Reilly-style hands-on architecture and production engineering guide (`[TIP]`, `[NOTE]`, `[WARNING]`, `.Chapter Learning Objectives`, `.Active Output & Ultralearning Check`, `[source,...]`).
-- `templates/manning_in_action_book`: Manning "In Action" project-driven progressive build template.
-- `templates/systems_handbook`: Addison-Wesley / DDIA / Google SRE style deep systems engineering handbook.
+BookOrchestra emits portable AsciiDoc and deliberately does not own PDF typography or page-layout templates. Render the resulting manuscript with the downstream `asciidoc-typst` template. The optional `template_dir` setting exists only for legacy LaTeX output and must point to an external template.
 
 ## Ultralearning & Active Output Contract
 Every BookOrchestra book pairs explanation with learn-by-doing practice inspired by *Ultralearning*:

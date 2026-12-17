@@ -188,30 +188,33 @@ def safe_prepare_managed_subdir(target_dir: Path, role: str) -> Path:
 
 def validate_slide_output_workspace(
     slides_file: str | os.PathLike,
-    latex_template_dir: str | os.PathLike,
     output_dir: str | os.PathLike,
-) -> Tuple[Path, Path, Path]:
+    latex_template_dir: Optional[str | os.PathLike] = None,
+) -> Tuple[Path, Optional[Path], Path]:
     """Validate slide-source paths before creating or replacing generated materials."""
     source_resolved = resolve_path(slides_file)
-    template_resolved = resolve_path(latex_template_dir)
+    template_resolved = (
+        resolve_path(latex_template_dir) if latex_template_dir is not None else None
+    )
     output_resolved = resolve_path(output_dir)
 
     if not source_resolved.exists() or not source_resolved.is_file():
         raise ValueError(f"Slide source '{slides_file}' does not exist or is not a file.")
-    if not template_resolved.exists() or not template_resolved.is_dir():
-        raise ValueError(
-            f"LaTeX template directory '{latex_template_dir}' does not exist."
-        )
-    missing_template_files = [
-        filename
-        for filename in ("template.tex", "guidelines.md")
-        if not (template_resolved / filename).is_file()
-    ]
-    if missing_template_files:
-        raise ValueError(
-            f"LaTeX template directory '{template_resolved}' is missing required "
-            f"file(s): {', '.join(missing_template_files)}."
-        )
+    if template_resolved is not None:
+        if not template_resolved.exists() or not template_resolved.is_dir():
+            raise ValueError(
+                f"LaTeX template directory '{latex_template_dir}' does not exist."
+            )
+        missing_template_files = [
+            filename
+            for filename in ("template.tex", "guidelines.md")
+            if not (template_resolved / filename).is_file()
+        ]
+        if missing_template_files:
+            raise ValueError(
+                f"LaTeX template directory '{template_resolved}' is missing required "
+                f"file(s): {', '.join(missing_template_files)}."
+            )
     if output_resolved.exists() and not output_resolved.is_dir():
         raise ValueError(f"Output path '{output_dir}' exists and is not a directory.")
 
@@ -227,14 +230,15 @@ def validate_slide_output_workspace(
         source_resolved, refinement_dir
     ):
         raise ValueError("Slide source overlaps a managed output subdirectory.")
-    if template_resolved == output_resolved or output_resolved.is_relative_to(
-        template_resolved
+    if template_resolved is not None and (
+        template_resolved == output_resolved
+        or output_resolved.is_relative_to(template_resolved)
     ):
         raise ValueError(
             f"Output directory '{output_resolved}' cannot overlap latex_template_dir "
             f"'{template_resolved}'."
         )
-    if any(
+    if template_resolved is not None and any(
         template_resolved.is_relative_to(managed_dir)
         for managed_dir in (target_raw_dir, latex_writeup_dir, refinement_dir)
     ):
@@ -247,32 +251,35 @@ def validate_slide_output_workspace(
 
 def validate_codebase_output_workspace(
     codebase_dir: str | os.PathLike,
-    latex_template_dir: str | os.PathLike,
     output_dir: str | os.PathLike,
-) -> Tuple[Path, Path, Path]:
+    latex_template_dir: Optional[str | os.PathLike] = None,
+) -> Tuple[Path, Optional[Path], Path]:
     """Validate codebase ingestion paths without forbidding an output inside the repo."""
     source_resolved = resolve_path(codebase_dir)
-    template_resolved = resolve_path(latex_template_dir)
+    template_resolved = (
+        resolve_path(latex_template_dir) if latex_template_dir is not None else None
+    )
     output_resolved = resolve_path(output_dir)
 
     if not source_resolved.exists() or not source_resolved.is_dir():
         raise ValueError(
             f"Codebase source '{codebase_dir}' does not exist or is not a directory."
         )
-    if not template_resolved.exists() or not template_resolved.is_dir():
-        raise ValueError(
-            f"LaTeX template directory '{latex_template_dir}' does not exist."
-        )
-    missing_template_files = [
-        filename
-        for filename in ("template.tex", "guidelines.md")
-        if not (template_resolved / filename).is_file()
-    ]
-    if missing_template_files:
-        raise ValueError(
-            f"LaTeX template directory '{template_resolved}' is missing required "
-            f"file(s): {', '.join(missing_template_files)}."
-        )
+    if template_resolved is not None:
+        if not template_resolved.exists() or not template_resolved.is_dir():
+            raise ValueError(
+                f"LaTeX template directory '{latex_template_dir}' does not exist."
+            )
+        missing_template_files = [
+            filename
+            for filename in ("template.tex", "guidelines.md")
+            if not (template_resolved / filename).is_file()
+        ]
+        if missing_template_files:
+            raise ValueError(
+                f"LaTeX template directory '{template_resolved}' is missing required "
+                f"file(s): {', '.join(missing_template_files)}."
+            )
     if output_resolved.exists() and not output_resolved.is_dir():
         raise ValueError(f"Output path '{output_dir}' exists and is not a directory.")
 
@@ -288,8 +295,9 @@ def validate_codebase_output_workspace(
         if any(part.lower() in {".git", ".hg", ".svn"} for part in relative_output.parts):
             raise ValueError("Output directory cannot be placed inside VCS metadata.")
 
-    if template_resolved == output_resolved or output_resolved.is_relative_to(
-        template_resolved
+    if template_resolved is not None and (
+        template_resolved == output_resolved
+        or output_resolved.is_relative_to(template_resolved)
     ):
         raise ValueError(
             f"Output directory '{output_resolved}' cannot overlap latex_template_dir "
@@ -298,7 +306,7 @@ def validate_codebase_output_workspace(
     target_raw_dir = (output_resolved / "raw_materials").resolve()
     latex_writeup_dir = (output_resolved / "latex_writeup").resolve()
     refinement_dir = (output_resolved / "content_refinement_workdir").resolve()
-    if any(
+    if template_resolved is not None and any(
         template_resolved.is_relative_to(managed_dir)
         for managed_dir in (target_raw_dir, latex_writeup_dir, refinement_dir)
     ):
@@ -311,26 +319,29 @@ def validate_codebase_output_workspace(
 
 def prepare_safe_output_workspace(
     raw_materials_dir: str,
-    latex_template_dir: str,
     output_dir: str,
-) -> Tuple[Path, Path, Path, Path, Path]:
+    latex_template_dir: Optional[str] = None,
+) -> Tuple[Path, Optional[Path], Path, Path, Path]:
     """
-    Validates that `raw_materials_dir`, `latex_template_dir`, and `output_dir` do not
-    dangerously overlap, then safely populates `output_dir/raw_materials` and
-    `output_dir/latex_writeup`.
+    Validates that source, optional legacy LaTeX template, and output paths do not
+    dangerously overlap, then safely prepares the managed output directories.
 
     Returns:
         (raw_resolved, template_resolved, output_resolved, target_raw_dir, latex_writeup_dir)
     """
     raw_resolved = resolve_path(raw_materials_dir)
-    template_resolved = resolve_path(latex_template_dir)
+    template_resolved = (
+        resolve_path(latex_template_dir) if latex_template_dir is not None else None
+    )
     output_resolved = resolve_path(output_dir)
 
     if not raw_resolved.exists() or not raw_resolved.is_dir():
         raise ValueError(
             f"Raw materials directory '{raw_materials_dir}' does not exist."
         )
-    if not template_resolved.exists() or not template_resolved.is_dir():
+    if template_resolved is not None and (
+        not template_resolved.exists() or not template_resolved.is_dir()
+    ):
         raise ValueError(
             f"LaTeX template directory '{latex_template_dir}' does not exist."
         )
@@ -357,11 +368,18 @@ def prepare_safe_output_workspace(
         )
 
     # Check template vs output_dir / managed subdirectories
-    if template_resolved == output_resolved or output_resolved.is_relative_to(template_resolved):
+    if template_resolved is not None and (
+        template_resolved == output_resolved
+        or output_resolved.is_relative_to(template_resolved)
+    ):
         raise ValueError(
             f"Output directory '{output_resolved}' cannot overlap latex_template_dir '{template_resolved}'."
         )
-    if template_resolved.is_relative_to(latex_writeup_dir) or template_resolved.is_relative_to(target_raw_dir) or template_resolved.is_relative_to(refinement_dir):
+    if template_resolved is not None and (
+        template_resolved.is_relative_to(latex_writeup_dir)
+        or template_resolved.is_relative_to(target_raw_dir)
+        or template_resolved.is_relative_to(refinement_dir)
+    ):
         raise ValueError(
             f"LaTeX template directory '{template_resolved}' overlaps managed output subdirectories in '{output_resolved}'."
         )
@@ -374,7 +392,12 @@ def prepare_safe_output_workspace(
     else:
         _write_marker(target_raw_dir, role="raw_materials")
 
-    safe_replace_managed_dir(template_resolved, latex_writeup_dir, role="latex_writeup")
+    if template_resolved is not None:
+        safe_replace_managed_dir(
+            template_resolved, latex_writeup_dir, role="latex_writeup"
+        )
+    else:
+        safe_prepare_managed_subdir(latex_writeup_dir, role="manuscript_workdir")
 
     return (
         raw_resolved,

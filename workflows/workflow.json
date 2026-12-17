@@ -73,7 +73,7 @@
       },
       "strict_asciidoc": {
         "type": "boolean",
-        "description": "Fail when the AsciiDoc syntax or downstream rendering quality gate does not pass.",
+        "description": "Fail when the final AsciiDoc manuscript syntax quality gate does not pass.",
         "default": false
       },
       "model": {

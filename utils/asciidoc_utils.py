@@ -12,57 +12,14 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""AsciiDoc authoring, validation, modular chapter export, and HTML/PDF build utilities."""
+"""AsciiDoc authoring, validation, citation, and modular chapter utilities."""
 
 from __future__ import annotations
 
 import os
 import re
 import shutil
-import subprocess
 from typing import Any
-
-
-_LAST_ADOC_COMPILE_MODE = "none"
-
-
-def get_last_adoc_compile_mode() -> str:
-    """Return the last AsciiDoc compilation backend used."""
-    return _LAST_ADOC_COMPILE_MODE
-
-
-def detect_asciidoc_typst_submodule(repo_root: str | None = None) -> dict[str, Any]:
-    """Report the optional external asciidoc-typst renderer.
-
-    The historical return shape is preserved for build-manifest compatibility,
-    but BookOrchestra no longer bundles the renderer as a nested submodule.
-    """
-    adapter_cmd = (
-        os.environ.get("BOOK_ORCHESTRA_ASCIIDOC_TYPST_CMD")
-        or shutil.which("asciidoc-typst")
-    )
-    return {
-        "present": False,
-        "path": None,
-        "has_rust_writer": False,
-        "has_ts_normalizer": False,
-        "lean_verifier": None,
-        "typst_bin": shutil.which("typst"),
-        "cli_rust_bin": None,
-        "adapter_cmd": adapter_cmd,
-    }
-
-
-def detect_asciidoc_tools(repo_root: str | None = None) -> dict[str, Any]:
-    """Locate installed AsciiDoc and optional asciidoc-typst compilers."""
-    sub = detect_asciidoc_typst_submodule(repo_root=repo_root)
-    return {
-        "asciidoctor": shutil.which("asciidoctor"),
-        "asciidoctor-pdf": shutil.which("asciidoctor-pdf"),
-        "typst": sub["typst_bin"],
-        "asciidoc-typst": sub["adapter_cmd"],
-        "asciidoc_typst_submodule": sub,
-    }
 
 
 def parse_agent_asciidoc_response(raw_text: str) -> str:
@@ -253,104 +210,3 @@ def audit_and_clean_adoc_citations(
         cleaned = cleaned.rstrip() + "\n" + "\n".join(bib_lines) + "\n"
 
     return cleaned, removed
-
-
-def compile_asciidoc_html(
-    cwd: str,
-    html_out_path: str,
-    adoc_stem: str = "final_book",
-    timeout: int = 60,
-) -> tuple[bool, str]:
-    """Compile `<adoc_stem>.adoc` to standalone HTML5 via `asciidoctor`."""
-    bin_path = shutil.which("asciidoctor")
-    if not bin_path:
-        return False, "asciidoctor binary not found"
-    adoc_path = os.path.join(cwd, f"{adoc_stem}.adoc")
-    if not os.path.isfile(adoc_path):
-        return False, f"AsciiDoc source not found: {adoc_path}"
-
-    cmd = [
-        bin_path,
-        "-a",
-        "toc=left",
-        "-a",
-        "sectnums",
-        "-a",
-        "stem=latexmath",
-        "-b",
-        "html5",
-        "-o",
-        os.path.abspath(html_out_path),
-        os.path.abspath(adoc_path),
-    ]
-    proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout, check=False)
-    ok = proc.returncode == 0 and os.path.isfile(html_out_path)
-    return ok, (proc.stderr or proc.stdout).strip()
-
-
-def compile_asciidoc_pdf(
-    cwd: str,
-    pdf_out_path: str,
-    adoc_stem: str = "final_book",
-    timeout: int = 120,
-    strict_asciidoc: bool = False,
-) -> tuple[bool, str]:
-    """Compile `<adoc_stem>.adoc` to PDF.
-
-    Prefers an external adapter configured via `BOOK_ORCHESTRA_ASCIIDOC_TYPST_CMD`
-    or the `asciidoc-typst` binary, then falls back to `asciidoctor-pdf`.
-    """
-    global _LAST_ADOC_COMPILE_MODE
-    adoc_path = os.path.join(cwd, f"{adoc_stem}.adoc")
-    if not os.path.isfile(adoc_path):
-        _LAST_ADOC_COMPILE_MODE = "failed"
-        return False, f"AsciiDoc source not found: {adoc_path}"
-
-    with open(adoc_path, "r", encoding="utf-8") as fh:
-        valid, syn_issues = validate_asciidoc_syntax(fh.read())
-    if not valid:
-        _LAST_ADOC_COMPILE_MODE = "failed"
-        return False, "; ".join(syn_issues)
-
-    sub = detect_asciidoc_typst_submodule()
-    if sub["adapter_cmd"]:
-        import sys as _sys
-
-        base_cmd = (
-            [_sys.executable, sub["adapter_cmd"]]
-            if str(sub["adapter_cmd"]).endswith(".py")
-            else [sub["adapter_cmd"]]
-        )
-        adapter_cmd = [
-            *base_cmd,
-            os.path.abspath(adoc_path),
-            "-o",
-            os.path.abspath(pdf_out_path),
-        ]
-        proc = subprocess.run(adapter_cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout, check=False)
-        if proc.returncode == 0 and os.path.isfile(pdf_out_path):
-            _LAST_ADOC_COMPILE_MODE = "asciidoc-typst"
-            return True, (proc.stderr or proc.stdout).strip()
-
-    bin_path = shutil.which("asciidoctor-pdf")
-    if not bin_path:
-        _LAST_ADOC_COMPILE_MODE = "adoc_only"
-        return (not strict_asciidoc), "No asciidoc-typst adapter or asciidoctor-pdf binary found"
-
-    cmd = [
-        bin_path,
-        "-a",
-        "sectnums",
-        "-a",
-        "toc",
-        "-o",
-        os.path.abspath(pdf_out_path),
-        os.path.abspath(adoc_path),
-    ]
-    proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout, check=False)
-    if proc.returncode == 0 and os.path.isfile(pdf_out_path):
-        _LAST_ADOC_COMPILE_MODE = "asciidoctor-pdf"
-        return True, (proc.stderr or proc.stdout).strip()
-
-    _LAST_ADOC_COMPILE_MODE = "failed"
-    return False, (proc.stderr or proc.stdout).strip()

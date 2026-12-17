@@ -111,7 +111,7 @@ Conduct a strict technical and visual QA check of the generated architecture dia
 1. Technical Fidelity & Alignment:
    - Ensure every component, boundary, and data-flow arrow matches the technical specification. Flag missing queues, wrong arrow directions, or hallucinated components.
    - **Text QA:** Check for misspelled technical acronyms, truncated labels, or illegible font sizes.
-   - **Caption Exclusion:** Ensure the figure caption text is **NOT** baked into the image itself; LaTeX handles captions.
+   - **Caption Exclusion:** Ensure the figure caption text is **NOT** baked into the image itself; the AsciiDoc manuscript handles captions.
 2. Presentation:
    - Ensure clean white background, non-overlapping arrows/labels, and clear visual hierarchy.
 

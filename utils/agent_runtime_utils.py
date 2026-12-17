@@ -438,38 +438,6 @@ def parse_agent_json_response(response: str):
     return None
 
 
-def parse_agent_latex_response(response: str):
-    match = re.search(r"```latex\s*(.*?)\s*```", response.strip(), re.DOTALL)
-    if match:
-        latex_string = match.group(1)
-    else:
-        latex_string = response
-    return latex_string
-
-
-def parse_agent_json_latex_response(response_text: str) -> str:
-    """
-    Extracts the JSON worklog and the LaTeX code from the agent response.
-    Returns a JSON-serialized string with keys "json" and "latex".
-    """
-    result = {"json": None, "latex": None}
-
-    json_match = re.search(r"```json\s*(.*?)\s*```", response_text, re.DOTALL)
-    if json_match:
-        try:
-            result["json"] = json.loads(json_match.group(1))
-        except json.JSONDecodeError:
-            result["json"] = {"error": "Invalid JSON format returned"}
-
-    latex_match = re.search(r"```latex\s*(.*?)\s*```", response_text, re.DOTALL)
-    if latex_match:
-        result["latex"] = latex_match.group(1)
-    else:
-        result["latex"] = response_text.strip()
-
-    return json.dumps(result)
-
-
 def _extract_prompt_and_media(contents: Any) -> tuple[str, List[str], List[str]]:
     """
     Extracts text, materializes image binary parts into temporary files for multimodal inspection,

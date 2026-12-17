@@ -56,8 +56,6 @@ Every BookOrchestra book pairs explanation with learn-by-doing practice inspired
 ### Output
 AsciiDoc itself is human-readable plain text and a single source of truth, so no separate `final_book.md` export is needed:
 - `final_book.adoc`: Full canonical AsciiDoc book manuscript (with `figures/` in `output_dir`)
-- `final_book.html`: Standalone HTML5 book compiled via `asciidoctor` (with TOC, syntax highlighting, and MathJax STEM math)
-- `final_book.pdf`: Typeset PDF book rendered through an external `asciidoc-typst` adapter when configured via `BOOK_ORCHESTRA_ASCIIDOC_TYPST_CMD` or available on `PATH`, falling back to `asciidoctor-pdf`
 - `asciidoc_writeup/chapters/ch01_*.adoc`, `ch02_*.adoc`, ...: Modular per-chapter AsciiDoc files
-- `build_manifest.json`: Build metadata recording `output_format: "asciidoc"`, `render_mode`, `final_book_adoc`, `final_book_html`, `delivered_pdf`, and `markdown_exported: false`
+- `build_manifest.json`: Manuscript metadata recording `final_book_adoc`, source provenance, figures, and the external `asciidoc-typst` rendering handoff
 - `book_continuity_ledger.json`, `outline.json`, `content_refinement_workdir/peer_reviews/`: Continuity ledger, blueprint, and 3-Persona Editorial Review Board JSON assessments

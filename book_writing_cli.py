@@ -126,7 +126,7 @@ def build_arg_parser(default_description: str = None) -> argparse.ArgumentParser
     parser.add_argument(
         "--strict_asciidoc",
         action="store_true",
-        help="Require the AsciiDoc manuscript and downstream render quality gate to pass.",
+        help="Require the final AsciiDoc manuscript syntax quality gate to pass.",
     )
     parser.add_argument(
         "--emit_workflow_only",
@@ -220,7 +220,6 @@ def main(argv=None):
 
     try:
         (
-            _,
             _,
             resolved_base,
             _,

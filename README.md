@@ -134,8 +134,8 @@ Inside `output_dir`:
 - `.agents/skills/book-orchestra/SKILL.md`: Workspace skill auto-discovered by Antigravity
 - `methods/agy_workflow_runner.py`: Core async workflow orchestration runner for `run_workflow` primitives
 - `methods/`: Modular agent classes (`agents/`) and publisher prompts (`prompts/`)
-- `autoraters/`: 3-Persona Editorial Review Board (`agent_review.py`) and SxS book evaluators (`sxs_book_quality.py`)
-- `utils/`: Antigravity agent bridge (`agent_runtime_utils.py`), diagram/plot helpers (`diagram_plot_utils.py`), PDF/LaTeX/Markdown utilities (`pdf_utils.py`)
+- `autoraters/`: 3-Persona Editorial Review Board (`agent_review.py`)
+- `utils/`: Antigravity agent bridge, diagram/plot helpers, source ingestion, AsciiDoc, and PDF text utilities
 - `tests/`: Automated unit & end-to-end workflow tests (`test_book_orchestra.py`)
 
 Keep original lecture PDFs and external source repositories outside this project, and pass their paths directly to the CLI or workflow. Commit only material whose license permits redistribution.

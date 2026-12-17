@@ -19,7 +19,7 @@ Call the `run_workflow` tool with `ScriptPath` pointing to `workflows/book_orche
   "ScriptPath": "workflows/book_orchestra_workflow.py",
   "Description": "Run BookOrchestra multi-agent technical book publishing pipeline",
   "Args": {
-    "raw_materials_dir": "examples/distributed_llm_systems_book/raw_materials",
+    "raw_materials_dir": "/path/to/raw_materials",
     "latex_template_dir": "templates/oreilly_style_book",
     "output_dir": "./book_output_agy",
     "proposal_filename": "book_proposal.md",

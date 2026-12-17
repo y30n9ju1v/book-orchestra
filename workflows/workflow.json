@@ -6,9 +6,9 @@
     "type": "object",
     "properties": {
       "raw_materials_dir": {
-        "type": "string",
+        "type": ["string", "null"],
         "description": "Directory containing book_proposal.md (or idea_sparse.md) and technical_notes.md (or experimental_log.md). Ignored when slides_file or codebase_dir is supplied.",
-        "default": "examples/distributed_llm_systems_book/raw_materials"
+        "default": null
       },
       "slides_file": {
         "type": ["string", "null"],

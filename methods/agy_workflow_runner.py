@@ -23,7 +23,7 @@ Usage inside Antigravity:
   run_workflow(
       ScriptPath="workflows/book_orchestra_workflow.py",
       Args={
-          "raw_materials_dir": "examples/distributed_llm_systems_book/raw_materials",
+          "raw_materials_dir": "/path/to/raw_materials",
           "latex_template_dir": "templates/oreilly_style_book",
           "output_dir": "./book_output_agy",
           "use_plotting": True,
@@ -1114,9 +1114,7 @@ async def run_book_orchestra_workflow(
         raise ValueError(
             f"Unsupported output_format: {output_format!r}. Expected 'asciidoc' or 'latex'."
         )
-    raw_materials_rel = workflow_args.get(
-        "raw_materials_dir", "examples/distributed_llm_systems_book/raw_materials"
-    )
+    raw_materials_rel = workflow_args.get("raw_materials_dir")
     slides_rel = workflow_args.get("slides_file")
     codebase_rel = workflow_args.get("codebase_dir")
     template_rel = (
@@ -1226,6 +1224,11 @@ async def run_book_orchestra_workflow(
             f"{codebase_result['redaction_count']} secret-like values redacted."
         )
     else:
+        if not raw_materials_rel or not str(raw_materials_rel).strip():
+            raise ValueError(
+                "raw_materials_dir is required unless slides_file or codebase_dir is supplied."
+            )
+        raw_materials_rel = str(raw_materials_rel).strip()
         raw_materials_dir = (
             raw_materials_rel
             if os.path.isabs(raw_materials_rel)

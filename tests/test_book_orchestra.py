@@ -11,6 +11,32 @@ from unittest.mock import patch
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+def _write_test_raw_materials(parent_dir):
+    raw_dir = os.path.join(parent_dir, "raw_materials")
+    os.makedirs(raw_dir, exist_ok=True)
+    materials = {
+        "book_proposal.md": """# Book Proposal: Reliable Service Design
+
+## Audience
+Software engineers learning to design and operate a small production service.
+
+## Structure
+1. Boundaries and invariants
+2. Capacity, failures, and operations
+""",
+        "technical_notes.md": """# Technical Notes
+
+A bounded queue has a capacity of 128 requests. The service rejects excess work
+instead of allowing unbounded memory growth. At 500 requests per second, the
+measured p99 latency is 240 ms under the documented test workload.
+""",
+    }
+    for filename, content in materials.items():
+        with open(os.path.join(raw_dir, filename), "w", encoding="utf-8") as stream:
+            stream.write(content)
+    return raw_dir
+
+
 class TestBookOrchestraImportsAndPrompts(unittest.TestCase):
     def test_agent_and_writer_imports_and_aliases(self):
         from methods.agents.outline_agent import OutlineAgent, BookBlueprintAgent
@@ -96,7 +122,7 @@ class TestBookOrchestraImportsAndPrompts(unittest.TestCase):
         self.assertIn("lstlisting", format_agent_system_prompt)
 
 
-class TestBookTemplatesAndExamples(unittest.TestCase):
+class TestBookTemplatesAndFrontend(unittest.TestCase):
     def test_book_templates_exist_and_have_publisher_environments(self):
         required_envs = [
             "objectivesbox",
@@ -148,16 +174,7 @@ class TestBookTemplatesAndExamples(unittest.TestCase):
             "Typography restoration must be idempotent.",
         )
 
-    def test_example_materials_and_frontend_example(self):
-        raw_dir = os.path.join(
-            REPO_ROOT, "examples", "distributed_llm_systems_book", "raw_materials"
-        )
-        for fname in [
-            "book_proposal.md",
-            "technical_notes.md",
-        ]:
-            self.assertTrue(os.path.exists(os.path.join(raw_dir, fname)))
-
+    def test_frontend_example_and_legacy_assets(self):
         # Verify legacy paper templates and CVPR assets are removed
         self.assertFalse(os.path.exists(os.path.join(REPO_ROOT, "templates", "cvpr2025")))
         self.assertFalse(os.path.exists(os.path.join(REPO_ROOT, "templates", "iclr2025")))
@@ -344,7 +361,7 @@ async def fetch():
         args = parser.parse_args(
             [
                 "--raw_materials_dir",
-                "examples/distributed_llm_systems_book/raw_materials",
+                "/tmp/raw_materials",
                 "--target_audience",
                 "Staff Engineers",
             ]
@@ -1178,15 +1195,7 @@ Compute concurrency limits for FP8 KV cache on 8x80GB H100 nodes.
             return {"raw_response": json.dumps(fmt_resp), "parsed_response": fmt_resp}
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            raw_src = os.path.join(
-                REPO_ROOT, "examples", "distributed_llm_systems_book", "raw_materials"
-            )
-            raw_dst = os.path.join(tmpdir, "raw_materials")
-            os.makedirs(raw_dst, exist_ok=True)
-            for fname in ("book_proposal.md", "technical_notes.md"):
-                with open(os.path.join(raw_src, fname), "r", encoding="utf-8") as sf:
-                    with open(os.path.join(raw_dst, fname), "w", encoding="utf-8") as df:
-                        df.write(sf.read())
+            _write_test_raw_materials(tmpdir)
 
             template_dir = os.path.join(REPO_ROOT, "templates", "oreilly_style_book")
 
@@ -1320,15 +1329,7 @@ Compute concurrency limits for FP8 KV cache on 8x80GB H100 nodes.
         }
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            raw_src = os.path.join(
-                REPO_ROOT, "examples", "distributed_llm_systems_book", "raw_materials"
-            )
-            raw_dst = os.path.join(tmpdir, "raw_materials")
-            os.makedirs(raw_dst, exist_ok=True)
-            for fname in ("book_proposal.md", "technical_notes.md"):
-                with open(os.path.join(raw_src, fname), "r", encoding="utf-8") as sf:
-                    with open(os.path.join(raw_dst, fname), "w", encoding="utf-8") as df:
-                        df.write(sf.read())
+            _write_test_raw_materials(tmpdir)
 
             template_dir = os.path.join(REPO_ROOT, "templates", "systems_handbook")
 
@@ -1582,16 +1583,12 @@ async def acquire(tokens: int) -> bool:
 
         with tempfile.TemporaryDirectory() as tmpdir:
             out_dir = os.path.join(tmpdir, "book_out")
+            raw_dir = _write_test_raw_materials(tmpdir)
             res = asyncio.run(
                 run_book_orchestra_workflow(
                     workflow_args={
                         "output_format": "latex",
-                        "raw_materials_dir": os.path.join(
-                            REPO_ROOT,
-                            "examples",
-                            "distributed_llm_systems_book",
-                            "raw_materials",
-                        ),
+                        "raw_materials_dir": raw_dir,
                         "latex_template_dir": os.path.join(
                             REPO_ROOT, "templates", "oreilly_style_book"
                         ),
@@ -1641,9 +1638,7 @@ class TestReviewFixesAndSecurityHardening(unittest.TestCase):
         import book_writing_cli
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            raw_dir = os.path.join(
-                REPO_ROOT, "examples", "distributed_llm_systems_book", "raw_materials"
-            )
+            raw_dir = _write_test_raw_materials(tmpdir)
             out_dir = os.path.join(tmpdir, "out_emit")
 
             # 1. --emit_workflow_only exits 0 and forwards all CLI options
@@ -2328,13 +2323,14 @@ class TestProductionHardeningReview(unittest.TestCase):
 
         # Finding 6 & 9: Unified defaults + dynamic null cutoff in workflow.json
         parser = build_arg_parser()
-        default_args = parser.parse_args(["--raw_materials_dir", "examples/distributed_llm_systems_book/raw_materials"])
+        default_args = parser.parse_args(["--raw_materials_dir", "/tmp/raw_materials"])
         self.assertTrue(default_args.use_plotting)
         self.assertEqual(default_args.visual_density, "high")
         self.assertEqual(default_args.max_reflections, 2)
 
         with open(os.path.join(REPO_ROOT, "workflows", "workflow.json"), "r", encoding="utf-8") as wf_f:
             wf_json = json.load(wf_f)
+        self.assertIsNone(wf_json["args"]["properties"]["raw_materials_dir"]["default"])
         self.assertIsNone(wf_json["args"]["properties"]["research_cutoff"]["default"])
         self.assertIn("strict_latex", wf_json["args"]["properties"])
         self.assertEqual(
@@ -2605,16 +2601,12 @@ class TestAsciiDocBookOrchestraWorkflow(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmpdir:
             out_dir = os.path.join(tmpdir, "book_out_adoc")
+            raw_dir = _write_test_raw_materials(tmpdir)
             # Intentionally omit `output_format` to prove AsciiDoc is the default!
             res = asyncio.run(
                 run_book_orchestra_workflow(
                     workflow_args={
-                        "raw_materials_dir": os.path.join(
-                            REPO_ROOT,
-                            "examples",
-                            "distributed_llm_systems_book",
-                            "raw_materials",
-                        ),
+                        "raw_materials_dir": raw_dir,
                         "template_dir": os.path.join(
                             REPO_ROOT, "templates", "oreilly_style_book"
                         ),

@@ -34,14 +34,14 @@
 
 ### 1. Directly in Antigravity Chat / `run_workflow`
 Ask Antigravity in chat:
-> *"Run BookOrchestra workflow on `examples/distributed_llm_systems_book/raw_materials` with the `oreilly_style_book` template."*
+> *"Run BookOrchestra workflow on `/path/to/raw_materials` with the `oreilly_style_book` template."*
 
 Or invoke `run_workflow` with:
 - **`ScriptPath`**: `workflows/book_orchestra_workflow.py`
 - **`Args`**:
   ```json
   {
-    "raw_materials_dir": "examples/distributed_llm_systems_book/raw_materials",
+    "raw_materials_dir": "/path/to/raw_materials",
     "latex_template_dir": "templates/oreilly_style_book",
     "output_dir": "./book_output_agy",
     "target_audience": "Senior Backend, Platform, and ML Systems Engineers",
@@ -64,7 +64,7 @@ Or invoke `run_workflow` with:
 ### 2. Generate a `run_workflow` Payload from CLI
 ```bash
 python3 book_writing_cli.py \
-  --raw_materials_dir examples/distributed_llm_systems_book/raw_materials \
+  --raw_materials_dir /path/to/raw_materials \
   --latex_template_dir templates/oreilly_style_book \
   --output_dir ./book_output_llm_systems \
   --emit_workflow_only
@@ -145,8 +145,7 @@ Inside `output_dir`:
 - `methods/`: Modular agent classes (`agents/`) and publisher prompts (`prompts/`)
 - `templates/`: Publisher LaTeX templates (`oreilly_style_book/`, `manning_in_action_book/`, `systems_handbook/`)
 - `autoraters/`: 3-Persona Editorial Review Board (`agent_review.py`) and SxS book evaluators (`sxs_book_quality.py`)
-- `examples/`: Reproducible proposal, technical-note, and provenance-manifest inputs for distributed LLM systems, computer graphics, 3D vision, neural graphics, and MLIR/Jetson books
 - `utils/`: Antigravity agent bridge (`agent_runtime_utils.py`), diagram/plot helpers (`diagram_plot_utils.py`), PDF/LaTeX/Markdown utilities (`pdf_utils.py`)
 - `tests/`: Automated unit & end-to-end workflow tests (`test_book_orchestra.py`)
 
-Original lecture PDFs and external source-repository checkouts are local inputs and are intentionally excluded from Git. Commit derived notes and provenance manifests only; keep third-party source material under each example's ignored `source_pdfs/` or `source_repositories/` directory, or pass an external path directly to the CLI.
+Keep original lecture PDFs and external source repositories outside this project, and pass their paths directly to the CLI or workflow. Commit only material whose license permits redistribution.

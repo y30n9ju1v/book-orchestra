@@ -78,8 +78,33 @@ Outline every chapter promised by `book_proposal.md` into a publisher-grade peda
         * `callout_box_plan`: Recommended `tipbox`, `warningbox`, `pitfallbox`, `notebox`, `architecturebox`, or `outputbox` topic.
         * `citation_hints`: Exact canonical papers, RFCs, frameworks, tools, or datasets mentioned in the source materials. Format: `"Author (Exact Title)"` if known, else `"research paper or technical report introducing '[Exact Name]'"`. Never hallucinate authors.
 
+#### Directive 5: Prerequisite Dependency Graph (`prerequisite_graph`)
+When the inputs contain `paper_source_manifest.json` or a prerequisite-graph seed,
+return a refined directed acyclic graph with `nodes` and `edges`. Each node must have
+`id`, `label`, `kind`, `reader_outcome`, and `evidence_or_reference_needed`; each edge
+must have `from`, `to`, and `relation`. The graph must lead from narrowly relevant
+domain/math foundations through prior work, target method, implementation, experiment
+literacy, and finally a guided rereading of the target paper. Do not add broad textbook
+topics that are not required by a paper section, equation, algorithm, or experiment.
+
+#### Directive 6: Paper Evidence and Reproduction Artifacts
+When paper-ingestion context is present, the main book MUST contain 6–10 chapters and
+cover the following reader journey: reading map; mathematical background; domain and
+prior-work background; method reconstruction; implementation workbook; experiment
+reading; locator-keyed guided rereading; and exercises with a separate answer key.
+Also refine and return these structured objects:
+* `claims_and_assumptions`: separate author claims from assumptions, attach source
+  locators, required evidence, and a boundary/falsification test.
+* `equation_prerequisite_map`: for every detected numbered equation, retain its locator,
+  symbols, required concepts, derivation checkpoint, and the chapter that teaches it.
+* `prior_work_lineage`: verified nodes and directed dependency/contrast edges leading to
+  the target paper; preserve target-paper reference locators.
+* `experiment_reproduction_plan`: keep `paper_experiments` and
+  `reader_reproduction_experiments` separate. For each, record datasets, baselines,
+  metrics, protocol, uncertainty, ablations, expected invariants, and provenance.
+
 ### Strict Output Format (JSON)
-You must output a single, valid JSON object containing `"book_metadata"`, `"plotting_plan"`, `"intro_related_work_plan"`, and `"section_plan"`.
+You must output a single, valid JSON object containing `"book_metadata"`, `"plotting_plan"`, `"intro_related_work_plan"`, and `"section_plan"`. Include `"prerequisite_graph"` when paper-ingestion context is present.
 
 Example Output:
 ```json

@@ -40,6 +40,7 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 
 # Ensure repository root is importable even when run_workflow executes in a separate process
 _WORK_ROOT = (
@@ -77,6 +78,7 @@ from utils.path_security import (
     safe_prepare_managed_subdir,
     sanitize_slug,
     validate_codebase_output_workspace,
+    validate_paper_output_workspace,
     validate_slide_output_workspace,
 )
 from utils.reference_verifier import (
@@ -101,6 +103,29 @@ DEFAULT_EDITORIAL_GUIDELINES = """BookOrchestra manuscript contract:
 - Leave page design, typography, fonts, spacing, and PDF layout to asciidoc-typst.
 """
 
+PAPER_BACKGROUND_BOOK_GUIDELINES = """Target-paper background-book contract:
+- The target paper is the capstone, not a substitute for the book and not a source to transcribe.
+- Build and expose a prerequisite graph from foundations through prior work, method,
+  implementation, experiments, and guided rereading of the target paper.
+- Preserve page/section/equation locators whenever explaining paper-specific claims.
+- Separate author claims, independently verified facts, and pedagogical interpretation.
+- Re-derive key equations with symbol, shape, unit, and assumption tables before using them.
+- Include claim-to-evidence checks for datasets, metrics, baselines, ablations, and limitations.
+- Do not reuse source figures unless the manifest states that a human verified the license;
+  prefer original teaching diagrams that clearly identify themselves as reconstructions.
+- End each chapter with retrieval, derivation or calculation, failure diagnosis, and a
+  transfer/implementation exercise; keep answers in a separate appendix.
+"""
+
+PAPER_REPRODUCIBILITY_REVIEWER = (
+    "research_reproducibility_reviewer",
+    "Persona 4 — Research Reproducibility & Paper-Reading Reviewer: Audit whether the "
+    "prerequisite graph is necessary and sufficient, paper-specific claims retain accurate "
+    "page/section/equation locators, derivations expose assumptions and tensor shapes, "
+    "implementations state invariants, and experiment chapters distinguish author claims "
+    "from evidence, uncertainty, baseline fairness, ablations, and reproducibility limits.",
+)
+
 
 OUTLINE_SCHEMA = {
     "type": "object",
@@ -108,6 +133,11 @@ OUTLINE_SCHEMA = {
         "book_metadata": {"type": "object"},
         "plotting_plan": {"type": "array", "items": {"type": "object"}},
         "intro_related_work_plan": {"type": "object"},
+        "prerequisite_graph": {"type": "object"},
+        "claims_and_assumptions": {"type": "object"},
+        "equation_prerequisite_map": {"type": "array", "items": {"type": "object"}},
+        "prior_work_lineage": {"type": "object"},
+        "experiment_reproduction_plan": {"type": "object"},
         "section_plan": {"type": "array", "items": {"type": "object"}},
     },
     "required": ["plotting_plan", "intro_related_work_plan", "section_plan"],
@@ -230,9 +260,12 @@ def _normalize_book_blueprint(blueprint: dict) -> dict:
 def _detect_source_input_type(
     slide_manifest: dict,
     codebase_manifest: dict,
+    paper_manifest: dict,
     proposal_path: str,
     notes_path: str,
 ) -> str:
+    if paper_manifest:
+        return "research-paper"
     if codebase_manifest:
         return "codebase"
     if slide_manifest:
@@ -240,6 +273,96 @@ def _detect_source_input_type(
     if proposal_path.lower().endswith(".md") and notes_path.lower().endswith(".md"):
         return "markdown"
     return "prepared_text"
+
+
+def _load_paper_source_context(
+    raw_materials_dir: str,
+) -> tuple[dict, dict, dict, str]:
+    """Load compact paper provenance and the prerequisite-graph seed."""
+    manifest_path = os.path.join(raw_materials_dir, "paper_source_manifest.json")
+    graph_path = os.path.join(raw_materials_dir, "prerequisite_graph_seed.json")
+    if not os.path.isfile(manifest_path):
+        return {}, {}, {}, ""
+    try:
+        with open(manifest_path, "r", encoding="utf-8") as manifest_file:
+            manifest = json.load(manifest_file)
+    except (OSError, json.JSONDecodeError):
+        return {}, {}, {}, ""
+    if not isinstance(manifest, dict):
+        return {}, {}, {}, ""
+    graph: dict = {}
+    if os.path.isfile(graph_path):
+        try:
+            with open(graph_path, "r", encoding="utf-8") as graph_file:
+                raw_graph = json.load(graph_file)
+            if isinstance(raw_graph, dict):
+                graph = raw_graph
+        except (OSError, json.JSONDecodeError):
+            graph = {}
+
+    def _load_optional_json(filename: str, default):
+        path = os.path.join(raw_materials_dir, filename)
+        if not os.path.isfile(path):
+            return default
+        try:
+            with open(path, "r", encoding="utf-8") as stream:
+                value = json.load(stream)
+            return value
+        except (OSError, json.JSONDecodeError):
+            return default
+
+    claims_and_assumptions = _load_optional_json(
+        "claims_and_assumptions.json", {"claims": [], "assumptions": []}
+    )
+    equation_prerequisites = _load_optional_json(
+        "equation_prerequisites.json", []
+    )
+    prior_work_lineage = _load_optional_json("prior_work_lineage_seed.json", {})
+    experiment_map = _load_optional_json("experiment_map.json", {})
+    structured_seeds = {
+        "claims_and_assumptions": claims_and_assumptions,
+        "equation_prerequisite_map": equation_prerequisites,
+        "prior_work_lineage": prior_work_lineage,
+        "experiment_reproduction_plan": experiment_map,
+    }
+
+    section_lines = [
+        f"- {item.get('source_locator', 'unknown')}: {item.get('title', 'Untitled')}"
+        for item in manifest.get("sections", [])[:80]
+        if isinstance(item, dict)
+    ]
+    equation_lines = [
+        f"- Equation ({item.get('equation_number', '?')}), "
+        f"{item.get('source_locator', 'unknown')}"
+        for item in manifest.get("equations", [])[:80]
+        if isinstance(item, dict)
+    ]
+    identifiers = manifest.get("identifiers") or {}
+    context = (
+        "Target-paper provenance:\n"
+        f"- Title: {manifest.get('title', 'unknown')}\n"
+        f"- Original file: {manifest.get('source_file', 'unknown')}\n"
+        f"- SHA-256: {manifest.get('source_sha256', 'unknown')}\n"
+        f"- Pages: {manifest.get('page_count', 0)}\n"
+        f"- DOI: {identifiers.get('doi') or 'not detected'}\n"
+        f"- arXiv ID: {identifiers.get('arxiv_id') or 'not detected'}\n"
+        f"- Copyright policy: {manifest.get('copyright_policy', 'source figures not cleared')}\n"
+        "- Section locator map:\n"
+        + ("\n".join(section_lines) or "- No reliable section headings detected")
+        + "\n- Numbered equation locator map:\n"
+        + ("\n".join(equation_lines) or "- No reliable numbered equations detected")
+        + "\n- Prerequisite graph seed:\n"
+        + json.dumps(graph, ensure_ascii=False)
+        + "\n- Claims and assumptions seed:\n"
+        + json.dumps(claims_and_assumptions, ensure_ascii=False)
+        + "\n- Equation-specific prerequisite seed:\n"
+        + json.dumps(equation_prerequisites, ensure_ascii=False)
+        + "\n- Prior-work lineage seed:\n"
+        + json.dumps(prior_work_lineage, ensure_ascii=False)
+        + "\n- Paper experiments versus reader reproductions:\n"
+        + json.dumps(experiment_map, ensure_ascii=False)
+    )
+    return manifest, graph, structured_seeds, context
 
 
 def _load_slide_source_context(raw_materials_dir: str) -> tuple[dict, str]:
@@ -642,6 +765,8 @@ async def _run_asciidoc_authoring_and_qa(
     slide_source_context: str,
     codebase_source_manifest: dict,
     codebase_source_context: str,
+    paper_source_manifest: dict,
+    paper_source_context: str,
     phase_fn,
     log_fn,
     agent_fn,
@@ -669,6 +794,7 @@ async def _run_asciidoc_authoring_and_qa(
         "author_voice": author_voice,
         "running_case_study": book_meta.get("running_case_study", ""),
         "terminology_glossary": book_meta.get("terminology_glossary", {}),
+        "prerequisite_graph": outline.get("prerequisite_graph", {}),
         "existing_chapters_or_sections": [],
         "defined_labels": [],
     }
@@ -701,9 +827,10 @@ async def _run_asciidoc_authoring_and_qa(
         f"--- INPUT: technical_notes.md ---\n{notes_text}\n\n"
         + (f"--- INPUT: slide source provenance ---\n{slide_source_context}\n\n" if slide_source_context else "")
         + (f"--- INPUT: codebase source provenance ---\n{codebase_source_context}\n\n" if codebase_source_context else "")
+        + (f"--- INPUT: target-paper provenance ---\n{paper_source_context}\n\n" if paper_source_context else "")
         + f"--- INPUT: figures_list ---\n{figures_context}\n\n"
-        f"--- INPUT: editorial manuscript contract ---\n{guidelines_text}\n\n"
-        f"Return the FULL completed AsciiDoc manuscript wrapped in ```asciidoc ... ```."
+        + f"--- INPUT: editorial manuscript contract ---\n{guidelines_text}\n\n"
+        + "Return the FULL completed AsciiDoc manuscript wrapped in ```asciidoc ... ```."
     )
 
     draft_adoc_raw = await agent_fn(
@@ -726,7 +853,11 @@ async def _run_asciidoc_authoring_and_qa(
         json.dump(continuity_ledger, fh, indent=4, ensure_ascii=False)
     log_fn(f"Exported {len(exported_chapters)} modular AsciiDoc chapters and updated book_continuity_ledger.json.")
 
-    phase_fn("4. 3-Persona Editorial Review Board & AsciiDoc QA")
+    phase_fn(
+        "4. 4-Persona Paper Review Board & AsciiDoc QA"
+        if source_input_type == "research-paper"
+        else "4. 3-Persona Editorial Review Board & AsciiDoc QA"
+    )
     refinement_workdir = str(
         safe_prepare_managed_subdir(
             Path(base_dir) / "content_refinement_workdir", role="refinement_workdir"
@@ -746,17 +877,31 @@ async def _run_asciidoc_authoring_and_qa(
 
     async def _run_adoc_review_board(adoc_text: str, label: str) -> tuple[dict, float]:
         # AsciiDoc is natively human-readable plain text — review directly without Markdown conversion!
+        review_personas = list(REVIEW_BOARD_PERSONAS)
+        if source_input_type == "research-paper":
+            review_personas.append(PAPER_REPRODUCIBILITY_REVIEWER)
+
         def _spawn_reviewer(persona_tuple):
-            persona_id, _ = persona_tuple
+            persona_id, persona_description = persona_tuple
             sys_prompt = get_agentreview_system_prompt(
                 is_knowledgeable=True,
                 is_responsible=True,
                 is_benign=True,
                 persona=persona_id,
             )
+            if persona_id == PAPER_REPRODUCIBILITY_REVIEWER[0]:
+                sys_prompt += f"\n\nEditorial Role:\n{persona_description}\n"
             r_prompt = (
                 f"{sys_prompt}\n\n{AGENTREVIEW_INSTRUCTIONS}\n\n"
-                f"Here is the technical book manuscript (AsciiDoc) you are asked to review:\n```\n{adoc_text}\n```"
+                + (
+                    f"{PAPER_BACKGROUND_BOOK_GUIDELINES}\n"
+                    "Audit especially whether prerequisites truly lead to the target paper, "
+                    "paper-specific claims retain locators, equations are re-derived, and "
+                    "claim-to-evidence checks are skeptical rather than promotional.\n\n"
+                    if source_input_type == "research-paper"
+                    else ""
+                )
+                + f"Here is the technical book manuscript (AsciiDoc) you are asked to review:\n```\n{adoc_text}\n```"
             )
             return agent_fn(
                 prompt=r_prompt,
@@ -765,7 +910,7 @@ async def _run_asciidoc_authoring_and_qa(
                 model=reflection_model_tier,
             )
 
-        raw_reviews = await parallel_fn(REVIEW_BOARD_PERSONAS, _spawn_reviewer)
+        raw_reviews = await parallel_fn(review_personas, _spawn_reviewer)
         parsed_reviews = []
         for r in raw_reviews:
             if isinstance(r, str):
@@ -778,7 +923,7 @@ async def _run_asciidoc_authoring_and_qa(
             + AGENTREVIEW_INSTRUCTIONS
             + "\n\n"
             + "\n".join(
-                f"Review {idx+1} ({REVIEW_BOARD_PERSONAS[idx][0]}):\n```json\n{json.dumps(rv, ensure_ascii=False)}\n```"
+                f"Review {idx+1} ({review_personas[idx][0]}):\n```json\n{json.dumps(rv, ensure_ascii=False)}\n```"
                 for idx, rv in enumerate(parsed_reviews)
             )
         )
@@ -892,16 +1037,31 @@ async def _run_asciidoc_authoring_and_qa(
         shutil.copytree(adoc_figs, dst_figs, dirs_exist_ok=True)
 
     final_valid, final_syn_issues = validate_asciidoc_syntax(current_adoc)
-    if strict_asciidoc and not final_valid:
+    paper_quality_gate = None
+    if paper_source_manifest:
+        from utils.paper_analysis import validate_paper_background_manuscript
+
+        paper_quality_gate = validate_paper_background_manuscript(current_adoc)
+    paper_contract_valid = bool(
+        paper_quality_gate is None or paper_quality_gate.get("passed")
+    )
+    if strict_asciidoc and (not final_valid or not paper_contract_valid):
+        failures = list(final_syn_issues)
+        if paper_quality_gate:
+            failures.extend(paper_quality_gate.get("failures", []))
         raise RuntimeError(
-            "Final AsciiDoc syntax validation failed: " + "; ".join(final_syn_issues)
+            "Final publication quality gate failed: " + "; ".join(failures)
         )
+    combined_failures = list(final_syn_issues)
+    if paper_quality_gate:
+        combined_failures.extend(paper_quality_gate.get("failures", []))
     quality_gate = {
-        "passed": final_valid,
+        "passed": final_valid and paper_contract_valid,
         "syntax_valid": final_valid,
         "syntax_issues": final_syn_issues,
+        "paper_background_book": paper_quality_gate,
         "renderer": "external-asciidoc-typst",
-        "failures": final_syn_issues,
+        "failures": combined_failures,
     }
     is_publication_grade = bool(quality_gate["passed"])
 
@@ -927,6 +1087,27 @@ async def _run_asciidoc_authoring_and_qa(
                 "ready_figure_count": len(figures_info),
                 "user_figure_count": len(user_figures_info),
             }
+            if paper_source_manifest:
+                manifest["target_paper"] = {
+                    "title": paper_source_manifest.get("title"),
+                    "source_sha256": paper_source_manifest.get("source_sha256"),
+                    "page_count": paper_source_manifest.get("page_count"),
+                    "identifiers": paper_source_manifest.get("identifiers", {}),
+                    "source_figures_reused": bool(
+                        paper_source_manifest.get("approved_source_figures")
+                    ),
+                }
+                graph = outline.get("prerequisite_graph", {})
+                manifest["prerequisite_graph_node_count"] = len(
+                    graph.get("nodes", []) if isinstance(graph, dict) else []
+                )
+                manifest["prerequisite_graph"] = "prerequisite_graph.json"
+                manifest["paper_analysis_artifacts"] = [
+                    "claims_and_assumptions.json",
+                    "equation_prerequisites.json",
+                    "prior_work_lineage.json",
+                    "experiment_reproduction_plan.json",
+                ]
             with open(manifest_path, "w", encoding="utf-8") as fh:
                 json.dump(manifest, fh, indent=4, ensure_ascii=False)
             return manifest
@@ -982,6 +1163,15 @@ async def run_book_orchestra_workflow(
     raw_materials_rel = workflow_args.get("raw_materials_dir")
     slides_rel = workflow_args.get("slides_file")
     codebase_rel = workflow_args.get("codebase_dir")
+    paper_rel = workflow_args.get("paper_file")
+    paper_id = workflow_args.get("paper_id")
+    paper_figure_license_manifest = workflow_args.get(
+        "paper_figure_license_manifest"
+    )
+    if paper_figure_license_manifest and not (paper_rel or paper_id):
+        raise ValueError(
+            "paper_figure_license_manifest requires paper_file or paper_id."
+        )
     output_rel = workflow_args.get("output_dir", "./book_output_agy")
     proposal_filename = workflow_args.get("proposal_filename", "book_proposal.md")
     notes_filename = workflow_args.get("technical_notes_filename", "technical_notes.md")
@@ -1027,9 +1217,65 @@ async def run_book_orchestra_workflow(
         if os.path.isabs(output_rel)
         else os.path.join(_WORK_ROOT, output_rel)
     )
-    if slides_rel and codebase_rel:
-        raise ValueError("slides_file and codebase_dir are mutually exclusive inputs.")
-    if slides_rel:
+    supplied_sources = [
+        value
+        for value in (raw_materials_rel, slides_rel, codebase_rel, paper_rel, paper_id)
+        if value and str(value).strip()
+    ]
+    if len(supplied_sources) > 1:
+        raise ValueError(
+            "raw_materials_dir, slides_file, codebase_dir, paper_file, and paper_id are mutually exclusive inputs."
+        )
+    if paper_rel or paper_id:
+        from utils.paper_ingestion import prepare_paper_materials
+        from utils.paper_analysis import download_arxiv_pdf
+
+        download_workspace = None
+        try:
+            if paper_id:
+                download_workspace = tempfile.TemporaryDirectory(
+                    prefix="book_orchestra_arxiv_"
+                )
+                paper_path = str(
+                    download_arxiv_pdf(
+                        str(paper_id),
+                        os.path.join(download_workspace.name, "paper.pdf"),
+                    )
+                )
+            else:
+                paper_path = (
+                    paper_rel
+                    if os.path.isabs(paper_rel)
+                    else os.path.join(_WORK_ROOT, paper_rel)
+                )
+            license_manifest_path = None
+            if paper_figure_license_manifest:
+                license_manifest_path = (
+                    paper_figure_license_manifest
+                    if os.path.isabs(paper_figure_license_manifest)
+                    else os.path.join(_WORK_ROOT, paper_figure_license_manifest)
+                )
+            validate_paper_output_workspace(paper_path, base_dir_arg)
+            paper_result = prepare_paper_materials(
+                paper_path,
+                os.path.join(base_dir_arg, "raw_materials"),
+                target_audience=target_audience,
+                book_style=book_style,
+                author_voice=author_voice,
+                paper_identifier=str(paper_id) if paper_id else None,
+                figure_license_manifest=license_manifest_path,
+            )
+        finally:
+            if download_workspace is not None:
+                download_workspace.cleanup()
+        raw_materials_dir = paper_result["raw_materials_dir"]
+        log_fn(
+            "Prepared paper-grounded source materials: "
+            f"{paper_result['page_count']} pages, "
+            f"{paper_result['section_count']} section locators, and "
+            f"{paper_result['equation_count']} numbered equations."
+        )
+    elif slides_rel:
         slides_path = (
             slides_rel
             if os.path.isabs(slides_rel)
@@ -1077,7 +1323,7 @@ async def run_book_orchestra_workflow(
     else:
         if not raw_materials_rel or not str(raw_materials_rel).strip():
             raise ValueError(
-                "raw_materials_dir is required unless slides_file or codebase_dir is supplied."
+                "raw_materials_dir is required unless slides_file, codebase_dir, paper_file, or paper_id is supplied."
             )
         raw_materials_rel = str(raw_materials_rel).strip()
         raw_materials_dir = (
@@ -1124,13 +1370,22 @@ async def run_book_orchestra_workflow(
     codebase_source_manifest, codebase_source_context = _load_codebase_source_context(
         target_raw_dir
     )
+    (
+        paper_source_manifest,
+        prerequisite_graph_seed,
+        paper_structured_seeds,
+        paper_source_context,
+    ) = _load_paper_source_context(target_raw_dir)
     source_input_type = _detect_source_input_type(
         slide_source_manifest,
         codebase_source_manifest,
+        paper_source_manifest,
         proposal_path,
         notes_path,
     )
     guidelines_text = DEFAULT_EDITORIAL_GUIDELINES
+    if paper_source_manifest:
+        guidelines_text += "\n" + PAPER_BACKGROUND_BOOK_GUIDELINES
 
     # =========================================================================
     # PHASE 1: Book Blueprint & Table of Contents
@@ -1153,6 +1408,11 @@ async def run_book_orchestra_workflow(
             if codebase_source_context
             else ""
         )
+        + (
+            f"--- 'paper_source_manifest.json' and prerequisite graph ---\n{paper_source_context}\n\n"
+            if paper_source_context
+            else ""
+        )
         + f"--- editorial manuscript contract ---\n{guidelines_text}\n"
     )
 
@@ -1165,6 +1425,12 @@ async def run_book_orchestra_workflow(
     if isinstance(raw_outline, str):
         raw_outline = parse_agent_json_response(raw_outline) or json.loads(raw_outline)
     outline = _normalize_book_blueprint(dict(raw_outline))
+    if paper_source_manifest and not outline.get("prerequisite_graph"):
+        outline["prerequisite_graph"] = prerequisite_graph_seed
+    if paper_source_manifest:
+        for key, seed in paper_structured_seeds.items():
+            if not outline.get(key):
+                outline[key] = seed
     if use_plotting:
         before_visual_count = len(outline.get("plotting_plan", []))
         outline = _ensure_visual_coverage(outline, visual_density)
@@ -1178,6 +1444,31 @@ async def run_book_orchestra_workflow(
     outline_path = os.path.join(base_dir, "outline.json")
     with open(outline_path, "w", encoding="utf-8") as f:
         json.dump(outline, f, indent=4, ensure_ascii=False)
+    if paper_source_manifest:
+        paper_artifacts = {
+            "prerequisite_graph.json": outline.get(
+                "prerequisite_graph", prerequisite_graph_seed
+            ),
+            "claims_and_assumptions.json": outline.get(
+                "claims_and_assumptions",
+                paper_structured_seeds.get("claims_and_assumptions", {}),
+            ),
+            "equation_prerequisites.json": outline.get(
+                "equation_prerequisite_map",
+                paper_structured_seeds.get("equation_prerequisite_map", []),
+            ),
+            "prior_work_lineage.json": outline.get(
+                "prior_work_lineage",
+                paper_structured_seeds.get("prior_work_lineage", {}),
+            ),
+            "experiment_reproduction_plan.json": outline.get(
+                "experiment_reproduction_plan",
+                paper_structured_seeds.get("experiment_reproduction_plan", {}),
+            ),
+        }
+        for filename, value in paper_artifacts.items():
+            with open(os.path.join(base_dir, filename), "w", encoding="utf-8") as stream:
+                json.dump(value, stream, indent=4, ensure_ascii=False)
     log_fn(
         f"Book Blueprint saved to {outline_path} "
         f"({len(outline.get('section_plan', []))} main chapters planned)."
@@ -1331,6 +1622,58 @@ async def run_book_orchestra_workflow(
             if isinstance(sub, dict):
                 k = f"{sec_title} - {sub.get('subsection_title', 'Section')}"
                 sub["citation_candidates"] = section_to_keys.get(k, [])
+
+    if paper_source_manifest:
+        proposed_lineage = outline.get("prior_work_lineage", {})
+        verified_nodes = []
+        for citation_key, citation in citation_map.items():
+            verified_nodes.append(
+                {
+                    "id": citation_key,
+                    "title": citation.get("title"),
+                    "authors": citation.get("authors", []),
+                    "year": citation.get("year"),
+                    "doi": citation.get("doi"),
+                    "arxiv_id": citation.get("arxiv_id"),
+                    "url": citation.get("url"),
+                    "verification_source": citation.get("verification_source"),
+                    "verified": True,
+                }
+            )
+        target_node = {
+            "id": "target-paper",
+            "title": paper_source_manifest.get("title") or "Target paper",
+            "identifiers": paper_source_manifest.get("identifiers", {}),
+            "source_sha256": paper_source_manifest.get("source_sha256"),
+            "verified": True,
+        }
+        verified_lineage = {
+            "schema_version": 2,
+            "target_paper": target_node,
+            "nodes": [target_node, *verified_nodes],
+            "edges": [
+                {
+                    "from": node["id"],
+                    "to": "target-paper",
+                    "relation": "cited-or-contextual-prior-work",
+                    "verified_reference": True,
+                }
+                for node in verified_nodes
+            ],
+            "proposed_semantic_lineage": proposed_lineage,
+            "verification_note": (
+                "Nodes come from the verified literature-discovery stage. The generic "
+                "edge relation does not assert causal or intellectual dependence; inspect "
+                "proposed_semantic_lineage and the target paper before making that claim."
+            ),
+        }
+        outline["prior_work_lineage"] = verified_lineage
+        with open(
+            os.path.join(base_dir, "prior_work_lineage.json"),
+            "w",
+            encoding="utf-8",
+        ) as stream:
+            json.dump(verified_lineage, stream, indent=4, ensure_ascii=False)
 
     with open(os.path.join(lit_output_dir, "references.bib"), "w", encoding="utf-8") as f:
         f.write("\n\n".join(bib_entries))
@@ -1657,6 +2000,8 @@ async def run_book_orchestra_workflow(
         slide_source_context=slide_source_context,
         codebase_source_manifest=codebase_source_manifest,
         codebase_source_context=codebase_source_context,
+        paper_source_manifest=paper_source_manifest,
+        paper_source_context=paper_source_context,
         phase_fn=phase_fn,
         log_fn=log_fn,
         agent_fn=agent_fn,

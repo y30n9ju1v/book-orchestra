@@ -15,6 +15,7 @@
 import argparse
 import sys
 import os
+import tempfile
 from datetime import datetime
 
 
@@ -36,6 +37,19 @@ def build_arg_parser(default_description: str = None) -> argparse.ArgumentParser
     source_group.add_argument(
         "--codebase_dir",
         help="Local project/repository directory to turn into a code-grounded explanatory book.",
+    )
+    source_group.add_argument(
+        "--paper_file",
+        help="Research-paper PDF to turn into a prerequisite-first background and reading book.",
+    )
+    source_group.add_argument(
+        "--paper_id",
+        help="Modern arXiv identifier such as 'arXiv:2309.06180'; downloads the public PDF safely.",
+    )
+    parser.add_argument(
+        "--paper_figure_license_manifest",
+        default=None,
+        help="Optional JSON approval manifest for explicitly licensed source figures.",
     )
     parser.add_argument(
         "--output_dir",
@@ -160,6 +174,15 @@ def main(argv=None):
     if args.codebase_dir and not os.path.isdir(args.codebase_dir):
         print(f"Error: Codebase directory '{args.codebase_dir}' does not exist.")
         sys.exit(1)
+    if args.paper_file and not os.path.isfile(args.paper_file):
+        print(f"Error: Paper file '{args.paper_file}' does not exist.")
+        sys.exit(1)
+    if args.paper_figure_license_manifest and not (args.paper_file or args.paper_id):
+        print(
+            "Error: --paper_figure_license_manifest requires --paper_file or --paper_id.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
     if args.output_dir:
         base_dir = args.output_dir
@@ -170,11 +193,52 @@ def main(argv=None):
     from utils.path_security import (
         prepare_safe_output_workspace,
         validate_codebase_output_workspace,
+        validate_paper_output_workspace,
         validate_slide_output_workspace,
     )
 
     raw_materials_dir = args.raw_materials_dir
-    if args.slides_file:
+    if args.paper_file or args.paper_id:
+        from utils.paper_ingestion import prepare_paper_materials
+        from utils.paper_analysis import download_arxiv_pdf
+
+        download_workspace = None
+        try:
+            paper_path = args.paper_file
+            if args.paper_id:
+                download_workspace = tempfile.TemporaryDirectory(
+                    prefix="book_orchestra_arxiv_"
+                )
+                paper_path = str(
+                    download_arxiv_pdf(
+                        args.paper_id,
+                        os.path.join(download_workspace.name, "paper.pdf"),
+                    )
+                )
+            validate_paper_output_workspace(paper_path, base_dir)
+            paper_result = prepare_paper_materials(
+                paper_path,
+                os.path.join(base_dir, "raw_materials"),
+                target_audience=args.target_audience,
+                book_style=args.book_style,
+                author_voice=args.author_voice,
+                paper_identifier=args.paper_id,
+                figure_license_manifest=args.paper_figure_license_manifest,
+            )
+            raw_materials_dir = paper_result["raw_materials_dir"]
+            print(
+                "📄 Prepared paper-grounded source materials "
+                f"({paper_result['page_count']} pages, "
+                f"{paper_result['section_count']} section locators, "
+                f"{paper_result['equation_count']} numbered equations)."
+            )
+        except (OSError, RuntimeError, ValueError) as err:
+            print(f"❌ Could not ingest research paper: {err}", file=sys.stderr)
+            sys.exit(1)
+        finally:
+            if download_workspace is not None:
+                download_workspace.cleanup()
+    elif args.slides_file:
         from utils.slide_ingestion import prepare_slide_materials
 
         try:

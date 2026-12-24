@@ -107,9 +107,78 @@ python3 book_writing_cli.py \
   --author_voice "근거 경로를 제시하며 친절하게 설명하는 시니어 개발자"
 ```
 
-`--codebase_dir`, `--slides_file`, `--raw_materials_dir`은 상호 배타적입니다. 다른 저장소를
+`--codebase_dir`, `--slides_file`, `--paper_file`, `--paper_id`, `--raw_materials_dir`은 상호 배타적입니다. 다른 저장소를
 다룰 때는 자동 clone 대신 사용자가 검토한 로컬 checkout을 입력합니다. 출판 전에는 해당
 저장소의 라이선스와 소스 인용 조건을 확인해야 합니다.
+
+### 5. Turn a Research Paper into a Prerequisite-First Background Book
+
+텍스트를 추출할 수 있는 연구 논문 PDF를 입력하면 단순 요약이 아니라, 독자가 원 논문을
+직접 읽고 수식을 유도하며 구현과 실험을 비판할 수 있도록 준비하는 배경 교재를 만듭니다.
+
+```bash
+python3 book_writing_cli.py \
+  --paper_file ./papers/target-paper.pdf \
+  --output_dir ./book_output_target_paper \
+  --target_audience "이 분야를 처음 공부하는 ML 엔지니어와 대학원생" \
+  --book_style "선수 지식 → 수식 유도 → 최소 구현 → 실험 비평 → 원 논문 재독해" \
+  --author_voice "친절하지만 근거와 가정을 엄격히 구분하는 연구 멘토"
+```
+
+로컬 PDF 대신 현대식 arXiv ID도 사용할 수 있습니다.
+
+```bash
+python3 book_writing_cli.py \
+  --paper_id arXiv:2309.06180 \
+  --output_dir ./book_output_target_paper
+```
+
+`--paper_id`는 `arxiv.org`의 공개 PDF만 제한적으로 내려받고, 리다이렉트 호스트·100 MiB
+크기 제한·PDF 시그니처를 검증합니다. 구형 `hep-th/9901001` 형식 ID와 임의 URL은 받지
+않습니다.
+
+논문 모드는 다음 자료를 자동으로 만듭니다.
+
+- `paper_source_manifest.json`: 원본 SHA-256, 페이지별 텍스트 해시·발췌,
+  절·수식·그림/표 캡션 locator, DOI/arXiv ID
+- `prerequisite_graph_seed.json`: 분야 기초 → 수학·표기 → 선행 연구 → 핵심 방법 →
+  실험 문해력 → 원 논문 재독해로 이어지는 선수 지식 DAG 초안
+- `claims_and_assumptions.json`: 핵심 주장과 전제를 locator와 함께 분리한 검토 자료
+- `equation_prerequisites.json`: 각 번호 수식에 필요한 선수 지식과 선행 수식
+- `prior_work_lineage_seed.json`: 원 논문 참고문헌에서 시작하는 계보 초안. 조사 단계에서
+  검증된 문헌으로 `prior_work_lineage.json`을 다시 작성
+- `experiment_map.json`: 원 논문의 실험과 독자가 수행할 최소 재현 실험을 분리한 계획
+- `book_proposal.md`: 논문을 대체하지 않고 원 논문 독해를 최종 목표로 삼는 집필 계약
+- `technical_notes.md`: 페이지 경계를 보존한 추출 텍스트와 구조 locator map
+- `source_paper/`: 해시로 추적 가능한 원본 PDF 보존 사본
+
+워크플로는 청사진 단계에서 선수 지식 DAG를 정제하고, 각 장에 인출·유도·실패 진단·구현
+문제를 배치합니다. 마지막 장은 주장–실험 근거 대응표와 페이지·절·수식 번호를 이용한 원
+논문 재독해 가이드가 됩니다. 일반 3인 편집위원회에 연구 재현성·논문 독해 검수자를 추가해
+수식 전제, 기준선 공정성, ablation, 재현 한계와 locator 정확성도 별도로 심사합니다.
+원 논문의 그림은 라이선스를 사람이 확인하기 전에는 복사하지
+않으며, 기본적으로 독자적인 교육용 도식을 생성합니다. 스캔 PDF는 먼저 OCR이 필요합니다.
+
+특정 원본 그림을 재사용하려면 사람이 라이선스와 재배포 가능성을 확인한 뒤 다음과 같은
+JSON을 `--paper_figure_license_manifest`로 명시해야 합니다. `page`와 `image_index`는 모두
+1부터 시작하며, 승인되지 않은 그림은 추출하지 않습니다.
+
+```json
+{
+  "schema_version": 1,
+  "figures": [{
+    "page": 3,
+    "image_index": 1,
+    "figure_label": "architecture",
+    "approved_for_reuse": true,
+    "license": "CC BY 4.0",
+    "attribution": "Authors, paper title, 2025",
+    "redistribution_confirmed": true
+  }]
+}
+```
+
+`--paper_file`, `--paper_id`, `--codebase_dir`, `--slides_file`, `--raw_materials_dir`은 서로 배타적입니다.
 
 ---
 
@@ -121,10 +190,17 @@ Inside `output_dir`:
 - `book_continuity_ledger.json`: Tracked glossary terms, chapter titles, code listings, and cross-reference labels
 - `raw_materials/slide_source_manifest.json`: Slide/page-level provenance, original source hash, notes, and extracted-visual map when `--slides_file` is used
 - `raw_materials/codebase_source_manifest.json`: Selected path/symbol/hash provenance and redaction metadata when `--codebase_dir` is used
+- `raw_materials/paper_source_manifest.json`: Page/section/equation provenance and source hash when a paper source is used
+- `raw_materials/prerequisite_graph_seed.json`: Paper-specific prerequisite dependency graph seed
+- `raw_materials/source_paper/`: Preserved target-paper PDF for provenance, not automatic figure reuse
+- `prerequisite_graph.json`: Blueprint agent's refined prerequisite DAG for the target paper
+- `claims_and_assumptions.json`, `equation_prerequisites.json`: Structured claim/assumption and equation-level prerequisite maps
+- `prior_work_lineage.json`: Verified literature nodes, conservative relations, and the blueprint's proposed semantic lineage
+- `experiment_reproduction_plan.json`: Original-paper experiments separated from reader reproduction exercises
 - `raw_materials/source_code/`: Secret-redacted snapshot of the selected codebase evidence files
 - `outline.json`: Complete Book Blueprint & TOC
 - `literature_agent_output/citation_map.json` & `references.bib`: Verified references
-- `content_refinement_workdir/peer_reviews/`: 3-Persona Editorial Review Board evaluations
+- `content_refinement_workdir/peer_reviews/`: 3-person board evaluations, plus a fourth reproducibility reviewer in paper mode
 
 ---
 

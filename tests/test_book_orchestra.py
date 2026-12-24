@@ -4,7 +4,7 @@ import os
 import tempfile
 import unittest
 import zipfile
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -88,6 +88,16 @@ class TestPdfUtilsAndCli(unittest.TestCase):
         self.assertIsNone(codebase_args.raw_materials_dir)
         self.assertIsNone(codebase_args.slides_file)
 
+        paper_args = parser.parse_args(["--paper_file", "target-paper.pdf"])
+        self.assertEqual(paper_args.paper_file, "target-paper.pdf")
+        self.assertIsNone(paper_args.raw_materials_dir)
+        self.assertIsNone(paper_args.slides_file)
+        self.assertIsNone(paper_args.codebase_dir)
+
+        paper_id_args = parser.parse_args(["--paper_id", "arXiv:2309.06180"])
+        self.assertEqual(paper_id_args.paper_id, "arXiv:2309.06180")
+        self.assertIsNone(paper_id_args.paper_file)
+
         with self.assertRaises(SystemExit):
             parser.parse_args(
                 [
@@ -101,12 +111,261 @@ class TestPdfUtilsAndCli(unittest.TestCase):
         with self.assertRaises(SystemExit):
             parser.parse_args(
                 [
+                    "--paper_file",
+                    "target-paper.pdf",
+                    "--slides_file",
+                    "lecture.pptx",
+                ]
+            )
+
+        with self.assertRaises(SystemExit):
+            parser.parse_args(
+                [
                     "--codebase_dir",
                     "./project",
                     "--raw_materials_dir",
                     "raw_materials",
                 ]
             )
+
+    def test_paper_ingestion_builds_provenance_and_prerequisite_graph(self):
+        from utils.paper_ingestion import prepare_paper_materials
+        from utils.path_security import validate_paper_output_workspace
+
+        page_one = """A Small Paper About Reliable Attention
+Alice Example and Bob Example
+Abstract
+We introduce RATT, a reliable attention method with bounded memory.
+1 Introduction
+The method prevents unbounded state growth.
+2 Background
+y = softmax(Q K^T) V
+(1)
+Theorem 1: The bounded cache never exceeds capacity.
+Algorithm 1: Reliable attention admission control.
+"""
+        page_two = """3 Method
+RATT applies a bounded cache and an explicit admission rule.
+Figure 1: Reliable attention data flow.
+4 Experiments
+We compare latency and memory under the documented workload.
+5 Limitations
+The synthetic workload does not represent every deployment.
+References
+[1] A verifiable prior work. doi:10.1000/example.1
+"""
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            paper_path = os.path.join(tmpdir, "target.pdf")
+            output_root = os.path.join(tmpdir, "book_output")
+            materials_dir = os.path.join(output_root, "raw_materials")
+            with open(paper_path, "wb") as stream:
+                stream.write(b"%PDF-1.7\nsynthetic fixture")
+
+            validated_source, validated_output = validate_paper_output_workspace(
+                paper_path, output_root
+            )
+            self.assertEqual(str(validated_source), os.path.realpath(paper_path))
+            self.assertEqual(str(validated_output), os.path.realpath(output_root))
+
+            with patch(
+                "utils.paper_ingestion._extract_pdf_pages",
+                return_value=[page_one, page_two],
+            ):
+                result = prepare_paper_materials(
+                    paper_path,
+                    materials_dir,
+                    title="Reliable Attention",
+                    target_audience="ML engineers reading their first systems paper",
+                )
+
+            self.assertEqual(result["page_count"], 2)
+            self.assertGreaterEqual(result["section_count"], 5)
+            self.assertEqual(result["equation_count"], 1)
+            self.assertEqual(result["caption_count"], 1)
+            self.assertEqual(result["scholarly_block_count"], 1)
+            self.assertEqual(result["algorithm_count"], 1)
+            self.assertEqual(result["reference_count"], 1)
+            self.assertGreaterEqual(result["claim_count"], 1)
+            self.assertGreaterEqual(result["assumption_count"], 1)
+            with open(result["manifest_path"], "r", encoding="utf-8") as stream:
+                manifest = json.load(stream)
+            self.assertEqual(manifest["source_type"], "research-paper-pdf")
+            self.assertEqual(manifest["title"], "Reliable Attention")
+            self.assertEqual(manifest["page_count"], 2)
+            self.assertEqual(len(manifest["source_sha256"]), 64)
+            self.assertFalse(manifest["extraction_truncated"])
+            self.assertIn("not copied", manifest["copyright_policy"])
+            self.assertTrue(
+                os.path.isfile(
+                    os.path.join(materials_dir, manifest["preserved_source"])
+                )
+            )
+
+            with open(result["prerequisite_graph_path"], "r", encoding="utf-8") as stream:
+                graph = json.load(stream)
+            node_ids = {node["id"] for node in graph["nodes"]}
+            self.assertIn("math-and-notation", node_ids)
+            self.assertIn("target-paper", node_ids)
+            self.assertTrue(
+                any(edge["to"] == "target-paper" for edge in graph["edges"])
+            )
+
+            with open(result["proposal_path"], "r", encoding="utf-8") as stream:
+                proposal = stream.read()
+            self.assertIn("not a paper summary", proposal)
+            self.assertIn("Do not reuse source figures", proposal)
+            with open(result["technical_notes_path"], "r", encoding="utf-8") as stream:
+                notes = stream.read()
+            self.assertIn("Source page 1", notes)
+            self.assertIn("Equation (1)", notes)
+            self.assertIn("Figure 1", notes)
+
+            with open(result["claims_path"], "r", encoding="utf-8") as stream:
+                claims = json.load(stream)
+            self.assertTrue(claims["claims"])
+            self.assertTrue(claims["assumptions"])
+            with open(
+                result["equation_prerequisites_path"], "r", encoding="utf-8"
+            ) as stream:
+                equation_prerequisites = json.load(stream)
+            self.assertEqual(equation_prerequisites[0]["equation_number"], "1")
+            self.assertIn(
+                "softmax and normalized exponentials",
+                equation_prerequisites[0]["candidate_prerequisites"],
+            )
+            with open(result["prior_work_lineage_path"], "r", encoding="utf-8") as stream:
+                lineage = json.load(stream)
+            self.assertEqual(lineage["nodes"][0]["id"], "ref-1")
+            with open(result["experiment_map_path"], "r", encoding="utf-8") as stream:
+                experiment_map = json.load(stream)
+            self.assertTrue(experiment_map["paper_experiments"])
+            self.assertTrue(experiment_map["reader_reproduction_experiments"])
+
+            unsafe_paper = os.path.join(materials_dir, "inside.pdf")
+            with open(unsafe_paper, "wb") as stream:
+                stream.write(b"%PDF-1.7\nunsafe fixture")
+            with self.assertRaisesRegex(ValueError, "managed output"):
+                validate_paper_output_workspace(unsafe_paper, output_root)
+
+    def test_arxiv_id_download_guard_and_paper_quality_gate(self):
+        import io
+
+        from utils.paper_analysis import (
+            download_arxiv_pdf,
+            normalize_arxiv_id,
+            validate_paper_background_manuscript,
+        )
+
+        self.assertEqual(normalize_arxiv_id("arXiv:2309.06180v2"), "2309.06180")
+        with self.assertRaises(ValueError):
+            normalize_arxiv_id("https://evil.example/paper.pdf")
+
+        class FakeResponse(io.BytesIO):
+            def geturl(self):
+                return "https://arxiv.org/pdf/2309.06180"
+
+        class FakeOpener:
+            def open(self, _request, timeout=30):
+                self.timeout = timeout
+                return FakeResponse(b"%PDF-1.7\nmock arxiv pdf")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with patch("urllib.request.build_opener", return_value=FakeOpener()):
+                downloaded = download_arxiv_pdf(
+                    "arXiv:2309.06180", os.path.join(tmpdir, "paper.pdf")
+                )
+            self.assertTrue(downloaded.is_file())
+            self.assertTrue(downloaded.read_bytes().startswith(b"%PDF-"))
+
+        manuscript = """= Paper Background Book
+:doctype: book
+
+== 1. 독해 지도와 기여
+원 논문의 문제와 기여를 page 1에서 확인합니다.
+== 2. 수학적 배경과 수식 유도
+Equation (1)을 직접 유도합니다.
+== 3. 분야 배경과 선행 연구
+Section 2의 prior work를 비교합니다.
+== 4. 핵심 방법 재구성과 구현
+최소 code와 shape 불변량을 구현합니다.
+== 5. 실험 읽는 법
+baseline과 ablation을 비판합니다.
+== 6. 원 논문 재독해와 연습문제
+인출 exercise를 풉니다.
+[appendix]
+== 해답과 풀이
+풀이 기준입니다.
+"""
+        gate = validate_paper_background_manuscript(manuscript)
+        self.assertTrue(gate["passed"], gate["failures"])
+        self.assertEqual(gate["main_chapter_count"], 6)
+        failed_gate = validate_paper_background_manuscript(
+            "= Summary\n\n== One chapter\nNo locators or exercises.\n"
+        )
+        self.assertFalse(failed_gate["passed"])
+        self.assertGreaterEqual(len(failed_gate["failures"]), 2)
+
+    @unittest.skipUnless(
+        importlib.util.find_spec("pymupdf"), "PyMuPDF is not installed"
+    )
+    def test_paper_figure_reuse_requires_explicit_license_approval(self):
+        import base64
+        import pymupdf
+
+        from utils.diagram_plot_utils import _minimal_png_base64
+        from utils.paper_ingestion import prepare_paper_materials
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            paper_path = os.path.join(tmpdir, "licensed-paper.pdf")
+            document = pymupdf.open()
+            page = document.new_page()
+            page.insert_textbox(
+                pymupdf.Rect(72, 40, 520, 170),
+                "Licensed Figure Paper\nAbstract\n"
+                + ("This paper explains a reproducible method and its assumptions. " * 8)
+                + "\n1 Introduction\n2 Experiments\nReferences",
+                fontsize=8,
+            )
+            page.insert_image(
+                pymupdf.Rect(72, 180, 172, 280),
+                stream=base64.b64decode(_minimal_png_base64()),
+            )
+            document.save(paper_path)
+            document.close()
+
+            license_path = os.path.join(tmpdir, "figure-license.json")
+            with open(license_path, "w", encoding="utf-8") as stream:
+                json.dump(
+                    {
+                        "figures": [
+                            {
+                                "figure_label": "overview",
+                                "page": 1,
+                                "image_index": 1,
+                                "license": "CC BY 4.0",
+                                "attribution": "Example Authors, Figure 1",
+                                "approved_for_reuse": True,
+                                "redistribution_confirmed": True,
+                            }
+                        ]
+                    },
+                    stream,
+                )
+            result = prepare_paper_materials(
+                paper_path,
+                os.path.join(tmpdir, "out", "raw_materials"),
+                figure_license_manifest=license_path,
+            )
+            self.assertEqual(result["approved_figure_count"], 1)
+            with open(
+                os.path.join(result["raw_materials_dir"], "figures", "info.json"),
+                "r",
+                encoding="utf-8",
+            ) as stream:
+                info = json.load(stream)
+            self.assertEqual(info[0]["license"], "CC BY 4.0")
+            self.assertTrue(info[0]["approved_for_reuse"])
 
     def test_codebase_ingestion_builds_redacted_grounded_materials(self):
         from utils.codebase_ingestion import prepare_codebase_materials
@@ -1208,6 +1467,126 @@ class TestAsciiDocBookOrchestraWorkflow(unittest.TestCase):
         self.assertNotIn("<<Fake2099>>", cleaned)
         self.assertIn("[bibliography]", cleaned)
         self.assertIn("[[[Kwon2023]]]", cleaned)
+
+    def test_direct_paper_workflow_injects_prerequisite_graph_and_provenance(self):
+        import asyncio
+
+        from methods.agy_workflow_runner import run_book_orchestra_workflow
+
+        paper_pages = [
+            """Reliable Attention
+Abstract
+We bound memory while preserving attention quality.
+1 Introduction
+Reliable attention systems must balance memory capacity, latency, and quality under
+changing sequence lengths. This paper states explicit assumptions and evaluates them.
+2 Method
+y = attention(x)
+(1)
+3 Experiments
+The evaluation compares bounded and unbounded caches with identical workloads.
+4 Limitations
+The workload is synthetic and the conclusions may not transfer to every deployment.
+References
+"""
+        ]
+
+        def fake_phase(_name):
+            pass
+
+        def fake_log(*_args):
+            pass
+
+        async def fake_agent(prompt, schema=None, role="", model="inherit", **_kwargs):
+            if "Book Blueprint" in role:
+                return {
+                    "book_metadata": {"title": "Understanding Reliable Attention"},
+                    "plotting_plan": [],
+                    "intro_related_work_plan": {
+                        "introduction_strategy": {"search_directions": []},
+                        "related_work_strategy": {"subsections": []},
+                    },
+                    "section_plan": [
+                        {
+                            "section_title": "From Foundations to Reliable Attention",
+                            "subsections": [],
+                        }
+                    ],
+                }
+            if isinstance(schema, dict) and "candidates" in schema.get("properties", {}):
+                return {"section_name": "paper", "candidates": []}
+            return "{}"
+
+        async def fake_parallel(items, fn):
+            return [await fn(item) for item in items]
+
+        async def fake_pipeline(items, fn):
+            return [await fn(item) for item in items]
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            paper_path = os.path.join(tmpdir, "paper.pdf")
+            output_dir = os.path.join(tmpdir, "paper_book")
+            with open(paper_path, "wb") as stream:
+                stream.write(b"%PDF-1.7\nworkflow fixture")
+
+            with (
+                patch(
+                    "utils.paper_ingestion._extract_pdf_pages",
+                    return_value=paper_pages,
+                ),
+                patch(
+                    "methods.agy_workflow_runner._run_asciidoc_authoring_and_qa",
+                    new_callable=AsyncMock,
+                    return_value={"status": "success"},
+                ) as mocked_authoring,
+            ):
+                result = asyncio.run(
+                    run_book_orchestra_workflow(
+                        workflow_args={
+                            "paper_file": paper_path,
+                            "output_dir": output_dir,
+                            "use_plotting": False,
+                            "max_reflections": 0,
+                        },
+                        phase_fn=fake_phase,
+                        log_fn=fake_log,
+                        agent_fn=fake_agent,
+                        parallel_fn=fake_parallel,
+                        pipeline_fn=fake_pipeline,
+                    )
+                )
+
+            self.assertEqual(result["status"], "success")
+            call_args = mocked_authoring.await_args.kwargs
+            self.assertEqual(call_args["source_input_type"], "research-paper")
+            self.assertTrue(call_args["paper_source_manifest"])
+            self.assertIn("Target-paper provenance", call_args["paper_source_context"])
+            self.assertIn("prerequisite_graph", call_args["outline"])
+            self.assertTrue(
+                os.path.isfile(os.path.join(output_dir, "prerequisite_graph.json"))
+            )
+            with open(
+                os.path.join(output_dir, "prerequisite_graph.json"),
+                "r",
+                encoding="utf-8",
+            ) as stream:
+                graph = json.load(stream)
+            self.assertTrue(any(node["id"] == "target-paper" for node in graph["nodes"]))
+            for artifact in (
+                "claims_and_assumptions.json",
+                "equation_prerequisites.json",
+                "prior_work_lineage.json",
+                "experiment_reproduction_plan.json",
+            ):
+                self.assertTrue(os.path.isfile(os.path.join(output_dir, artifact)))
+            with open(
+                os.path.join(output_dir, "prior_work_lineage.json"),
+                "r",
+                encoding="utf-8",
+            ) as stream:
+                lineage = json.load(stream)
+            self.assertEqual(lineage["schema_version"], 2)
+            self.assertIn("proposed_semantic_lineage", lineage)
 
     def test_antigravity_run_workflow_asciidoc_default_end_to_end(self):
         import asyncio

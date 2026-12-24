@@ -213,6 +213,37 @@ def validate_slide_output_workspace(
     return source_resolved, output_resolved
 
 
+def validate_paper_output_workspace(
+    paper_file: str | os.PathLike,
+    output_dir: str | os.PathLike,
+) -> Tuple[Path, Path]:
+    """Validate a research-paper PDF before replacing managed materials."""
+    source_resolved = resolve_path(paper_file)
+    output_resolved = resolve_path(output_dir)
+    if not source_resolved.exists() or not source_resolved.is_file():
+        raise ValueError(f"Paper source '{paper_file}' does not exist or is not a file.")
+    if source_resolved.suffix.lower() != ".pdf":
+        raise ValueError("Paper source must be a PDF file.")
+    try:
+        with open(source_resolved, "rb") as stream:
+            detected = detect_media_format(stream.read(16))
+    except OSError as exc:
+        raise ValueError(f"Paper source could not be read: {exc}") from exc
+    if detected != ".pdf":
+        raise ValueError("Paper source does not contain a valid PDF header.")
+    if output_resolved.exists() and not output_resolved.is_dir():
+        raise ValueError(f"Output path '{output_dir}' exists and is not a directory.")
+
+    managed_dirs = [
+        (output_resolved / "raw_materials").resolve(),
+        (output_resolved / "manuscript_workdir").resolve(),
+        (output_resolved / "content_refinement_workdir").resolve(),
+    ]
+    if any(is_within_directory(source_resolved, directory) for directory in managed_dirs):
+        raise ValueError("Paper source overlaps a managed output subdirectory.")
+    return source_resolved, output_resolved
+
+
 def validate_codebase_output_workspace(
     codebase_dir: str | os.PathLike,
     output_dir: str | os.PathLike,

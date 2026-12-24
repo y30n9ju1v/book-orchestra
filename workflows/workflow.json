@@ -17,7 +17,22 @@
       },
       "codebase_dir": {
         "type": ["string", "null"],
-        "description": "Optional local project/repository directory to inspect statically and convert into secret-redacted, code-grounded book materials. Mutually exclusive with slides_file.",
+        "description": "Optional local project/repository directory to inspect statically and convert into secret-redacted, code-grounded book materials. Mutually exclusive with every other source input.",
+        "default": null
+      },
+      "paper_file": {
+        "type": ["string", "null"],
+        "description": "Optional research-paper PDF to convert into a prerequisite-first background book with page/section/equation provenance. Mutually exclusive with other source inputs.",
+        "default": null
+      },
+      "paper_id": {
+        "type": ["string", "null"],
+        "description": "Optional modern arXiv identifier such as arXiv:2309.06180. The public PDF is downloaded with strict host, redirect, type, and size checks. Mutually exclusive with every other source input.",
+        "default": null
+      },
+      "paper_figure_license_manifest": {
+        "type": ["string", "null"],
+        "description": "Optional JSON manifest explicitly approving individual paper images for reuse by page and image index, with license, attribution, and redistribution confirmation.",
         "default": null
       },
       "output_dir": {

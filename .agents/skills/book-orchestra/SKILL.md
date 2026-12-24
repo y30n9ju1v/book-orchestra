@@ -37,6 +37,8 @@ For lecture material, pass `"slides_file": "path/to/lecture.pptx"` (or a slide P
 
 For an existing software project, pass `"codebase_dir": "path/to/local/repository"`. BookOrchestra statically inventories supported source, documentation, configuration, and tests; excludes VCS metadata, dependencies, build outputs, binary/secret files, and symlinks; redacts secret-like literals; and creates `codebase_source_manifest.json`, a sanitized selected-source snapshot, and a path/symbol-grounded explanation contract. Never execute code during ingestion. Clone remote repositories separately, review their license, and then pass the local directory; do not ask for repository credentials.
 
+For a research paper, pass either `"paper_file": "path/to/target-paper.pdf"` or a modern identifier such as `"paper_id": "arXiv:2309.06180"`. Use this mode for a prerequisite-first background book, not `slides_file`. It preserves the source PDF and SHA-256; page/section/equation/caption locators; theorem, algorithm, reference, claim, and assumption evidence; DOI/arXiv identifiers; and structured prerequisite, lineage, and experiment artifacts. The generated book must contain 6–10 main chapters and progress from narrowly relevant foundations through prior work, method reconstruction, implementation, experiment criticism, and a locator-keyed rereading of the original paper. Paper mode adds a fourth Research Reproducibility & Paper-Reading Reviewer to the normal three-person board and applies a final paper-book contract quality gate. Do not reuse source figures unless a human supplies `paper_figure_license_manifest` with an explicit page/image index, license, attribution, and `redistribution_confirmed: true`; otherwise create original educational diagrams.
+
 ## Recommended Model & Agent Tier Routing
 - **Coordinator / Parent Chat**: **Gemini 4 Neon** (Medium effort) — best suited for deep analysis, complex coding, and multi-agent workflow orchestration.
 - **Role-based tiers (`Args` defaults)**:
@@ -59,3 +61,9 @@ AsciiDoc itself is human-readable plain text and a single source of truth, so no
 - `asciidoc_writeup/chapters/ch01_*.adoc`, `ch02_*.adoc`, ...: Modular per-chapter AsciiDoc files
 - `build_manifest.json`: Manuscript metadata recording `final_book_adoc`, source provenance, figures, and the external `asciidoc-typst` rendering handoff
 - `book_continuity_ledger.json`, `outline.json`, `content_refinement_workdir/peer_reviews/`: Continuity ledger, blueprint, and 3-Persona Editorial Review Board JSON assessments
+- `raw_materials/paper_source_manifest.json`: Target-paper page/section/equation and scholarly-element provenance
+- `raw_materials/prerequisite_graph_seed.json`: Seed DAG refined into the paper-reading blueprint
+- `prerequisite_graph.json`: Refined prerequisite DAG emitted beside `outline.json`
+- `claims_and_assumptions.json`, `equation_prerequisites.json`: Locator-keyed reasoning prerequisites
+- `prior_work_lineage.json`: Verified literature nodes plus explicitly non-verified semantic proposals
+- `experiment_reproduction_plan.json`: Original experiments separated from reader reproduction work
